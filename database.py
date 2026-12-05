@@ -24,3 +24,15 @@ def init_db():
             """
         )
         connection.commit()
+
+
+def get_expenses():
+    with closing(get_connection()) as connection:
+        connection.row_factory = sqlite3.Row
+        return connection.execute(
+            """
+            SELECT title, amount, category, date
+            FROM expenses
+            ORDER BY date DESC, id DESC
+            """
+        ).fetchall()

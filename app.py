@@ -1,6 +1,6 @@
-from flask import Flask
+from flask import Flask, render_template
 
-from database import init_db
+from database import get_expenses, init_db
 
 app = Flask(__name__)
 init_db()
@@ -8,7 +8,8 @@ init_db()
 
 @app.get("/")
 def home():
-    return "<h1>Expense Tracker</h1>"
+    expenses = get_expenses()
+    return render_template("index.html", expenses=expenses)
 
 
 if __name__ == "__main__":
