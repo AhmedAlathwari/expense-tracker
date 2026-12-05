@@ -36,3 +36,15 @@ def get_expenses():
             ORDER BY date DESC, id DESC
             """
         ).fetchall()
+
+
+def add_expense(title, amount, category, date):
+    with closing(get_connection()) as connection:
+        connection.execute(
+            """
+            INSERT INTO expenses (title, amount, category, date)
+            VALUES (?, ?, ?, ?)
+            """,
+            (title, amount, category, date),
+        )
+        connection.commit()

@@ -6,6 +6,23 @@
 </head>
 <body>
     <h1>Expenses</h1>
+
+    <form method="post" action="{{ url_for('create_expense') }}">
+        <label for="title">Title</label>
+        <input type="text" id="title" name="title" required>
+
+        <label for="amount">Amount</label>
+        <input type="number" id="amount" name="amount" step="0.01" required>
+
+        <label for="category">Category</label>
+        <input type="text" id="category" name="category" required>
+
+        <label for="date">Date</label>
+        <input type="date" id="date" name="date" required>
+
+        <button type="submit">Add Expense</button>
+    </form>
+
     {% if expenses %}
         <table>
             <thead>
