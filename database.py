@@ -38,6 +38,14 @@ def get_expenses():
         ).fetchall()
 
 
+def get_expense_summary():
+    with closing(get_connection()) as connection:
+        total_amount, expense_count = connection.execute(
+            "SELECT COALESCE(SUM(amount), 0), COUNT(*) FROM expenses"
+        ).fetchone()
+    return {"total_amount": total_amount, "expense_count": expense_count}
+
+
 def add_expense(title, amount, category, date):
     with closing(get_connection()) as connection:
         connection.execute(

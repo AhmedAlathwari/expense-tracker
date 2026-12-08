@@ -3,7 +3,7 @@ from datetime import date
 
 from flask import Flask, abort, redirect, render_template, request, url_for
 
-from database import add_expense, delete_expense, get_expenses, init_db
+from database import add_expense, delete_expense, get_expense_summary, get_expenses, init_db
 
 app = Flask(__name__)
 init_db()
@@ -12,7 +12,8 @@ init_db()
 @app.get("/")
 def home():
     expenses = get_expenses()
-    return render_template("index.html", expenses=expenses)
+    summary = get_expense_summary()
+    return render_template("index.html", expenses=expenses, summary=summary)
 
 
 @app.post("/expenses")

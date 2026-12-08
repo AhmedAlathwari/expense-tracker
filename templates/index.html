@@ -7,6 +7,12 @@
 <body>
     <h1>Expenses</h1>
 
+    <section>
+        <h2>Expense Summary</h2>
+        <p>Total Expenses: {{ "%.2f"|format(summary.total_amount) }}</p>
+        <p>Number of Expenses: {{ summary.expense_count }}</p>
+    </section>
+
     <form method="post" action="{{ url_for('create_expense') }}">
         <label for="title">Title</label>
         <input type="text" id="title" name="title" required>
