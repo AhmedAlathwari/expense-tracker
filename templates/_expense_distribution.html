@@ -1,0 +1,45 @@
+<details class="panel chart-panel" id="expense-distribution" open>
+    <summary><h2>Expense Distribution</h2></summary>
+    {% if segments %}
+        <div class="chart-content">
+            <div class="chart-layout">
+                <svg class="donut" viewBox="0 0 180 180" role="group" aria-label="Distribution by expense count">
+                    <circle class="donut-track" cx="90" cy="90" r="65" aria-hidden="true"/>
+                    {% for segment in segments %}
+                        {% set label = segment.code ~ ': ' ~ segment.count ~ (' expense' if segment.count == 1 else ' expenses') ~ ' (' ~ segment.percent ~ '%)' %}
+                        <a href="{{ url_for('home', currency=segment.code, _anchor='expenses') }}"
+                           class="chart-link chart-tone-{{ segment.tone }}" tabindex="0"
+                           data-chart-code="{{ segment.code }}" data-chart-label="{{ label }}"
+                           aria-label="{{ label }}" {% if selected_currency == segment.code %}aria-current="true"{% endif %}>
+                            {% if segment.path %}
+                                <path class="donut-mark" d="{{ segment.path }}"/>
+                            {% else %}
+                                <circle class="donut-mark" cx="90" cy="90" r="65"/>
+                            {% endif %}
+                        </a>
+                    {% endfor %}
+                    <text class="donut-count" x="90" y="90" text-anchor="middle">{{ total_count }}</text>
+                    <text class="donut-caption" x="90" y="106" text-anchor="middle">Total expenses</text>
+                </svg>
+                <ul class="chart-legend" aria-label="Currencies in the chart">
+                    {% for segment in segments %}
+                        {% set label = segment.code ~ ': ' ~ segment.count ~ (' expense' if segment.count == 1 else ' expenses') ~ ' (' ~ segment.percent ~ '%)' %}
+                        <li>
+                            <a class="legend-link chart-tone-{{ segment.tone }}"
+                               href="{{ url_for('home', currency=segment.code, _anchor='expenses') }}"
+                               data-chart-code="{{ segment.code }}" data-chart-label="{{ label }}"
+                               aria-label="{{ label }}" {% if selected_currency == segment.code %}aria-current="true"{% endif %}>
+                                <span class="legend-swatch" aria-hidden="true"></span>
+                                <span>{{ segment.code }}</span>
+                                <strong>{{ segment.count }}</strong>
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <p class="chart-note" role="status" data-chart-note>By number of expenses</p>
+        </div>
+    {% else %}
+        <p class="chart-empty">No expenses to chart yet.</p>
+    {% endif %}
+</details>

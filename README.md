@@ -34,3 +34,10 @@ Stop the existing application and confirm that all legacy expenses are in the sa
 ```
 
 The migration adds columns and an enabled-currency table in one SQLite transaction. It preserves expense IDs and existing values. It stops if a legacy amount cannot be represented in the chosen currency without rounding. Running it again leaves migrated expenses unchanged. A new database starts with no enabled currencies.
+
+## Dashboard
+
+- Selecting a currency in the overview, chart, or expense filter opens `/?currency=CODE#expenses`. All currencies returns to the unfiltered list.
+- The donut uses the number of expenses in each currency. Monetary totals stay separate.
+- A browser cookie remembers the currency of the last successful add for up to 180 days. Editing uses the record's current currency, and removing a currency clears that preference if it was selected.
+- The header uses the supplied logo, trimmed and resized as a transparent PNG. The original image is preserved.

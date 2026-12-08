@@ -1,4 +1,5 @@
 from datetime import date
+from math import cos, radians, sin
 
 import click
 from flask import Flask, abort, redirect, render_template, request, url_for
@@ -49,23 +50,62 @@ def currency_amount(amount_minor, code):
     return format_minor_amount(amount_minor, CURRENCIES[code].minor_units)
 
 
+LAST_CURRENCY_COOKIE = "last_expense_currency"
+
+
+def chart_segments(counts, total_count):
+    segments = []
+    start = -90
+    for code, count in counts.items():
+        if not count:
+            continue
+        share = count / total_count
+        sweep = 360 * share
+        path = None
+        if count != total_count:
+            gap = min(1.7, sweep / 4)
+            begin, end = radians(start + gap / 2), radians(start + sweep - gap / 2)
+            x1, y1 = 90 + 65 * cos(begin), 90 + 65 * sin(begin)
+            x2, y2 = 90 + 65 * cos(end), 90 + 65 * sin(end)
+            large_arc = int(sweep - gap > 180)
+            path = f"M {x1:.4f} {y1:.4f} A 65 65 0 {large_arc} 1 {x2:.4f} {y2:.4f}"
+
+        segments.append({
+            "code": code,
+            "count": count,
+            "percent": f"{share * 100:.1f}".removesuffix(".0"),
+            "path": path,
+            "tone": len(segments) % 8 + 1,
+        })
+        start += sweep
+    return segments
+
+
 def render_expenses(editing=None, values=None, error=None, picker_error=None):
     enabled, expenses = get_expense_data()
-    totals = {code: 0 for code in enabled}
-    counts = dict.fromkeys(enabled, 0)
+    groups = {code: [] for code in enabled}
+    totals = dict.fromkeys(enabled, 0)
     for expense in expenses:
         code = expense["currency_code"]
+        groups[code].append(expense)
         totals[code] += expense["amount_minor"]
-        counts[code] += 1
+    counts = {code: len(group) for code, group in groups.items()}
 
+    requested = request.args.get("currency")
+    selected_currency = requested if requested in groups else None
     if values is None:
-        values = {"currency_code": enabled[0]} if len(enabled) == 1 else {}
+        remembered = request.cookies.get(LAST_CURRENCY_COOKIE)
+        default_currency = remembered if remembered in groups else next(iter(groups), "")
+        values = {"currency_code": default_currency}
 
     return render_template(
         "index.html",
-        expenses=expenses,
+        groups=groups,
         totals=totals,
         counts=counts,
+        total_count=len(expenses),
+        segments=chart_segments(counts, len(expenses)),
+        selected_currency=selected_currency,
         currency_options=CURRENCY_OPTIONS,
         currencies=CURRENCIES,
         editing=editing,
@@ -74,6 +114,12 @@ def render_expenses(editing=None, values=None, error=None, picker_error=None):
         picker_error=picker_error,
     )
 
+
+def redirect_home(removed_currency=None):
+    currency = request.args.get("currency")
+    if currency not in CURRENCIES or currency == removed_currency:
+        currency = None
+    return redirect(url_for("home", currency=currency), code=303)
 
 @app.get("/")
 def home():
@@ -86,7 +132,7 @@ def add_currency():
     if code not in CURRENCIES:
         return render_expenses(picker_error="Select a supported ISO currency."), 400
     enable_currency(code)
-    return redirect(url_for("home"), code=303)
+    return redirect_home()
 
 
 @app.post("/currencies/<code>/remove")
@@ -99,7 +145,10 @@ def remove_currency(code):
         return render_expenses(picker_error="This currency has expenses and cannot be removed."), 409
     if not removed:
         abort(404)
-    return redirect(url_for("home"), code=303)
+    response = redirect_home(removed_currency=code)
+    if request.cookies.get(LAST_CURRENCY_COOKIE) == code:
+        response.delete_cookie(LAST_CURRENCY_COOKIE, httponly=True, samesite="Lax")
+    return response
 
 
 def expense_form_values():
@@ -146,7 +195,16 @@ def create_expense():
         return render_expenses(values=values, error="Select an enabled currency."), 400
     except ValueError as error:
         return render_expenses(values=values, error=str(error)), 400
-    return redirect(url_for("home"), code=303)
+    response = redirect_home()
+    response.set_cookie(
+        LAST_CURRENCY_COOKIE,
+        values["currency_code"],
+        max_age=180 * 24 * 60 * 60,
+        httponly=True,
+        samesite="Lax",
+        secure=request.is_secure,
+    )
+    return response
 
 
 @app.route("/expenses/<int:expense_id>/edit", methods=["GET", "POST"])
@@ -172,14 +230,14 @@ def edit_expense(expense_id):
 
     if not updated:
         abort(404)
-    return redirect(url_for("home"), code=303)
+    return redirect_home()
 
 
 @app.post("/expenses/<int:expense_id>/delete")
 def remove_expense(expense_id):
     if not delete_expense(expense_id):
         abort(404)
-    return redirect(url_for("home"), code=303)
+    return redirect_home()
 
 
 if __name__ == "__main__":

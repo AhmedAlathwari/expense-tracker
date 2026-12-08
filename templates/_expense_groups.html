@@ -1,0 +1,70 @@
+<section id="expenses" class="expense-results" aria-labelledby="expenses-heading" tabindex="-1">
+    <div class="expenses-toolbar">
+        <h2 id="expenses-heading">Expenses</h2>
+        {% if groups %}
+            <form class="expense-filter" method="get" action="{{ url_for('home', _anchor='expenses') }}">
+                <label for="expense-currency-filter">Filter by currency</label>
+                <select id="expense-currency-filter" name="currency">
+                    <option value="">All currencies</option>
+                    {% for code in groups %}
+                        <option value="{{ code }}" {% if selected_currency == code %}selected{% endif %}>{{ code }} · {{ currencies[code].name }}</option>
+                    {% endfor %}
+                </select>
+                <button class="button button--secondary" type="submit">Apply</button>
+            </form>
+        {% endif %}
+    </div>
+
+    {% for code, expenses in groups.items() if not selected_currency or code == selected_currency %}
+        <section class="panel expense-group" data-expense-group="{{ code }}" aria-labelledby="group-{{ code }}">
+            <div class="group-heading">
+                <h3 id="group-{{ code }}">{{ currencies[code].name }} <span>{{ code }}</span></h3>
+                <p><strong>{{ totals[code]|currency_amount(code) }} {{ code }}</strong><span>{{ counts[code] }} {{ "expense" if counts[code] == 1 else "expenses" }}</span></p>
+            </div>
+
+            {% if expenses %}
+                <table class="expense-table" role="table" aria-labelledby="group-{{ code }}">
+                    <thead role="rowgroup">
+                        <tr role="row">
+                            <th scope="col" role="columnheader">Title</th>
+                            <th scope="col" role="columnheader" class="amount">Amount</th>
+                            <th scope="col" role="columnheader">Category</th>
+                            <th scope="col" role="columnheader">Date</th>
+                            <th scope="col" role="columnheader" class="action">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody role="rowgroup">
+                        {% for expense in expenses %}
+                            <tr role="row">
+                                <td role="cell" class="expense-title">{{ expense.title }}</td>
+                                <td role="cell" class="amount">{{ expense.amount_minor|currency_amount(code) }} {{ code }}</td>
+                                <td role="cell" class="expense-category">
+                                    <span class="mobile-label" aria-hidden="true">Category</span>
+                                    <span class="category">{{ expense.category }}</span>
+                                </td>
+                                <td role="cell" class="expense-date">
+                                    <span class="mobile-label" aria-hidden="true">Date</span>
+                                    {{ expense.date }}
+                                </td>
+                                <td role="cell" class="action">
+                                    <div class="row-actions">
+                                        <a class="button button--secondary"
+                                           href="{{ url_for('edit_expense', expense_id=expense.id, currency=selected_currency, _anchor='expense-form') }}"
+                                           aria-label="Edit {{ expense.title }}">Edit</a>
+                                        <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id, currency=selected_currency) }}">
+                                            <button class="button button--delete" type="submit" aria-label="Delete {{ expense.title }}">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p class="group-empty">No expenses yet.</p>
+            {% endif %}
+        </section>
+    {% else %}
+        <p class="panel empty-state">Enable a currency to start tracking expenses.</p>
+    {% endfor %}
+</section>

@@ -28,6 +28,11 @@ if (dialog) {
     });
     search.addEventListener("input", filterCurrencies);
     search.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            event.preventDefault();
+            dialog.close();
+            return;
+        }
         if (event.key !== "ArrowDown") return;
         const firstAction = dialog.querySelector("[data-currency]:not([hidden]) button");
         if (firstAction) {
