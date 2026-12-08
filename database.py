@@ -31,7 +31,7 @@ def get_expenses():
         connection.row_factory = sqlite3.Row
         return connection.execute(
             """
-            SELECT title, amount, category, date
+            SELECT id, title, amount, category, date
             FROM expenses
             ORDER BY date DESC, id DESC
             """
@@ -48,3 +48,16 @@ def add_expense(title, amount, category, date):
             (title, amount, category, date),
         )
         connection.commit()
+
+
+def delete_expense(expense_id):
+    if not -(2**63) <= expense_id < 2**63:
+        return False
+
+    with closing(get_connection()) as connection:
+        cursor = connection.execute(
+            "DELETE FROM expenses WHERE id = ?",
+            (expense_id,),
+        )
+        connection.commit()
+        return cursor.rowcount > 0

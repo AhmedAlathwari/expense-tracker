@@ -31,6 +31,7 @@
                     <th scope="col">Amount</th>
                     <th scope="col">Category</th>
                     <th scope="col">Date</th>
+                    <th scope="col">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -40,6 +41,11 @@
                         <td>{{ "%.2f"|format(expense.amount) }}</td>
                         <td>{{ expense.category }}</td>
                         <td>{{ expense.date }}</td>
+                        <td>
+                            <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id) }}">
+                                <button type="submit">Delete</button>
+                            </form>
+                        </td>
                     </tr>
                 {% endfor %}
             </tbody>

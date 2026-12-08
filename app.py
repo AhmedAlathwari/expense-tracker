@@ -3,7 +3,7 @@ from datetime import date
 
 from flask import Flask, abort, redirect, render_template, request, url_for
 
-from database import add_expense, get_expenses, init_db
+from database import add_expense, delete_expense, get_expenses, init_db
 
 app = Flask(__name__)
 init_db()
@@ -42,6 +42,13 @@ def create_expense():
         abort(400, date_error)
 
     add_expense(title, amount, category, expense_date)
+    return redirect(url_for("home"), code=303)
+
+
+@app.post("/expenses/<int:expense_id>/delete")
+def remove_expense(expense_id):
+    if not delete_expense(expense_id):
+        abort(404)
     return redirect(url_for("home"), code=303)
 
 
