@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Expense Tracker</title>
+    <title>{% if editing %}Edit Expense | {% endif %}Expense Tracker</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -28,32 +28,43 @@
             </dl>
         </section>
 
-        <section class="panel add-panel" aria-labelledby="add-heading">
-            <h2 id="add-heading">Add Expense</h2>
-            <form class="expense-form" method="post" action="{{ url_for('create_expense') }}">
+        <section id="expense-form" class="panel add-panel" aria-labelledby="form-heading">
+            <h2 id="form-heading">{{ "Edit Expense" if editing else "Add Expense" }}</h2>
+            {% if error %}
+                <p class="form-error" id="form-error" role="alert">{{ error }}</p>
+            {% endif %}
+            <form class="expense-form" method="post"
+                  action="{{ url_for('edit_expense', expense_id=editing.id) if editing else url_for('create_expense') }}"
+                  {% if error %}aria-describedby="form-error"{% endif %}>
                 <div class="form-grid">
                     <div class="field">
                         <label for="title">Title</label>
-                        <input type="text" id="title" name="title" required>
+                        <input type="text" id="title" name="title" value="{{ values.title|default('') }}" required>
                     </div>
 
                     <div class="field">
                         <label for="amount">Amount</label>
-                        <input type="number" id="amount" name="amount" step="0.01" required>
+                        <input type="number" id="amount" name="amount" step="{{ 'any' if editing else '0.01' }}"
+                               value="{{ values.amount|default('') }}" required>
                     </div>
 
                     <div class="field">
                         <label for="category">Category</label>
-                        <input type="text" id="category" name="category" required>
+                        <input type="text" id="category" name="category" value="{{ values.category|default('') }}" required>
                     </div>
 
                     <div class="field">
                         <label for="date">Date</label>
-                        <input type="date" id="date" name="date" required>
+                        <input type="date" id="date" name="date" value="{{ values.date|default('') }}" required>
                     </div>
                 </div>
 
-                <button class="button button--add" type="submit">Add Expense</button>
+                <div class="form-actions">
+                    {% if editing %}
+                        <a class="button button--secondary" href="{{ url_for('home', _anchor='expense-form') }}">Cancel</a>
+                    {% endif %}
+                    <button class="button button--add" type="submit">{{ "Save Changes" if editing else "Add Expense" }}</button>
+                </div>
             </form>
         </section>
 
@@ -79,9 +90,13 @@
                                     <td><span class="category">{{ expense.category }}</span></td>
                                     <td class="expense-date">{{ expense.date }}</td>
                                     <td class="action">
-                                        <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id) }}">
-                                            <button class="button button--delete" type="submit" aria-label="Delete {{ expense.title }}">Delete</button>
-                                        </form>
+                                        <div class="row-actions">
+                                            <a class="button button--secondary" href="{{ url_for('edit_expense', expense_id=expense.id, _anchor='expense-form') }}"
+                                               aria-label="Edit {{ expense.title }}">Edit</a>
+                                            <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id) }}">
+                                                <button class="button button--delete" type="submit" aria-label="Delete {{ expense.title }}">Delete</button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                             {% endfor %}

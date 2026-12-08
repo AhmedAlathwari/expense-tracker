@@ -38,6 +38,15 @@ def get_expenses():
         ).fetchall()
 
 
+def get_expense(expense_id):
+    with closing(get_connection()) as connection:
+        connection.row_factory = sqlite3.Row
+        return connection.execute(
+            "SELECT id, title, amount, category, date FROM expenses WHERE id = ?",
+            (expense_id,),
+        ).fetchone()
+
+
 def get_expense_summary():
     with closing(get_connection()) as connection:
         total_amount, expense_count = connection.execute(
@@ -56,6 +65,20 @@ def add_expense(title, amount, category, date):
             (title, amount, category, date),
         )
         connection.commit()
+
+
+def update_expense(expense_id, title, amount, category, date):
+    with closing(get_connection()) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE expenses
+            SET title = ?, amount = ?, category = ?, date = ?
+            WHERE id = ?
+            """,
+            (title, amount, category, date, expense_id),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
 
 
 def delete_expense(expense_id):
