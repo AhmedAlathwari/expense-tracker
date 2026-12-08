@@ -16,3 +16,21 @@ py -m venv .venv
 
 - `GET /expenses/<expense_id>/edit` opens the prefilled form. Cancel returns to the homepage without saving.
 - `POST /expenses/<expense_id>/edit` validates and saves changes. Successful edits redirect to the homepage. Invalid fields return HTTP 400 and missing expenses return HTTP 404.
+
+## Currencies
+
+Use **Add Currency** to enable a currency. The offline selector lists current monetary codes from [SIX ISO 4217 List One (2026-09-17)](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml), excluding fund, precious-metal, testing, and no-currency codes. `currencies.tsv` contains the English names and minor-unit counts.
+
+- `POST /currencies` enables a supported code. Repeating the request keeps a single enabled currency.
+- `POST /currencies/<code>/remove` removes an unused currency. A currency referenced by expenses returns HTTP 409.
+- Adding or editing an expense requires an enabled currency. Amounts use integer minor units for storage and totals. The original `amount` column remains for compatibility and is excluded from calculations.
+
+## Migrate an existing database
+
+Stop the existing application and confirm that all legacy expenses are in the same currency. From PowerShell, run the following with the confirmed ISO code in place of `CODE`:
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app migrate-expenses --legacy-currency CODE
+```
+
+The migration adds columns and an enabled-currency table in one SQLite transaction. It preserves expense IDs and existing values. It stops if a legacy amount cannot be represented in the chosen currency without rounding. Running it again leaves migrated expenses unchanged. A new database starts with no enabled currencies.

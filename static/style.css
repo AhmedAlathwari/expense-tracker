@@ -66,6 +66,13 @@ h2 {
     color: var(--surface);
 }
 
+.header-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.625rem;
+}
+
 .workspace {
     display: grid;
     gap: 1.5rem;
@@ -119,6 +126,27 @@ h2 {
     overflow-wrap: anywhere;
 }
 
+.currency-totals {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0.375rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 1rem;
+}
+
+.currency-totals li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    column-gap: 0.75rem;
+}
+
+.summary-empty {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
 .panel {
     min-width: 0;
     border: 1px solid var(--border);
@@ -143,6 +171,12 @@ h2 {
     gap: 0.5rem;
 }
 
+.form-help {
+    margin-block: 0.5rem 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
 .form-error {
     margin-block: 0.5rem 0;
     color: var(--ink);
@@ -161,7 +195,8 @@ h2 {
     font-weight: 600;
 }
 
-.field input {
+.field input,
+.field select {
     width: 100%;
     min-width: 0;
     min-height: 2.75rem;
@@ -173,7 +208,8 @@ h2 {
     font: inherit;
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
     border-color: var(--emerald-deep);
 }
 
@@ -192,6 +228,28 @@ h2 {
     cursor: pointer;
     transition: background-color 150ms var(--ease-out),
         border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.button--add:disabled {
+    background: var(--surface-muted);
+    color: var(--muted);
+    cursor: default;
+}
+
+.button--header {
+    padding-inline: 0.625rem;
+    border-color: var(--mint);
+    color: var(--surface);
+    background: var(--emerald-deep);
+    white-space: nowrap;
+}
+
+.button--header:focus-visible {
+    outline-color: var(--mint);
+}
+
+.button--header:active {
+    background: var(--emerald-shade);
 }
 
 .button--add {
@@ -222,6 +280,71 @@ h2 {
 
 .button--delete:active {
     background: var(--danger-active);
+}
+
+.currency-dialog {
+    width: min(100% - 2rem, 30rem);
+    max-height: calc(100% - 2rem);
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-raised);
+    background: var(--surface);
+    color: var(--ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .currency-dialog[open] {
+        animation: currency-dialog-in 160ms var(--ease-out);
+    }
+
+    @keyframes currency-dialog-in {
+        from { opacity: 0; }
+    }
+}
+
+.currency-dialog::backdrop {
+    background: rgb(5 46 36 / 48%);
+}
+
+.dialog-heading,
+.currency-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.currency-search {
+    margin-block: 0.75rem;
+}
+
+.currency-options {
+    max-height: min(42vh, 20rem);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.currency-option {
+    min-height: 3.75rem;
+    padding: 0.5rem;
+    border-top: 1px solid var(--border);
+}
+
+.currency-option[hidden] {
+    display: none;
+}
+
+.currency-name {
+    overflow-wrap: anywhere;
+}
+
+.currency-label {
+    display: block;
+    color: var(--muted);
+    font-size: 0.8125rem;
 }
 
 .table-scroll {
@@ -337,7 +460,11 @@ td {
         box-shadow: var(--shadow-raised);
     }
 
-    .button--add:hover:not(:active) {
+    .button--header:hover:not(:active) {
+        background: var(--emerald-shade);
+    }
+
+    .button--add:hover:enabled:not(:active) {
         background: var(--emerald-deep);
         color: var(--surface);
     }

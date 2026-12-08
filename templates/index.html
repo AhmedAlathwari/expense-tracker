@@ -5,108 +5,198 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% if editing %}Edit Expense | {% endif %}Expense Tracker</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="{{ url_for('static', filename='currencies.js') }}" defer></script>
 </head>
 <body>
     <header class="app-header">
-        <div class="container">
+        <div class="container header-content">
             <h1>Expense Tracker</h1>
+            {% if not migration_pending %}
+                <button class="button button--header" id="add-currency" type="button"
+                        aria-haspopup="dialog" aria-controls="currency-dialog">Add Currency</button>
+            {% endif %}
         </div>
     </header>
 
     <main class="container workspace">
-        <section aria-labelledby="summary-heading">
-            <h2 id="summary-heading">Expense Summary</h2>
-            <dl class="summary-grid">
-                <div class="summary-card summary-card--total">
-                    <dt>Total Expenses</dt>
-                    <dd>{{ "%.2f"|format(summary.total_amount) }}</dd>
-                </div>
-                <div class="summary-card summary-card--count">
-                    <dt>Number of Expenses</dt>
-                    <dd>{{ summary.expense_count }}</dd>
-                </div>
-            </dl>
-        </section>
+        {% if migration_pending %}
+            <section class="panel add-panel" aria-labelledby="migration-heading">
+                <h2 id="migration-heading">Currency setup required</h2>
+                <p class="form-help">Confirm the currency of your existing expenses before migrating the database.</p>
+            </section>
+        {% else %}
+            <section aria-labelledby="summary-heading">
+                <h2 id="summary-heading">Expense Summary</h2>
+                <dl class="summary-grid">
+                    <div class="summary-card summary-card--total">
+                        <dt>Totals by Currency</dt>
+                        <dd>
+                            {% if totals %}
+                                <ul class="currency-totals">
+                                    {% for code, total in totals.items() %}
+                                        <li>
+                                            <span>{{ code }}</span>
+                                            <strong>{{ total|currency_amount(code) }}</strong>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <span class="summary-empty">No currencies enabled.</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                    <div class="summary-card summary-card--count">
+                        <dt>Number of Expenses</dt>
+                        <dd>{{ expenses|length }}</dd>
+                    </div>
+                </dl>
+            </section>
 
-        <section id="expense-form" class="panel add-panel" aria-labelledby="form-heading">
-            <h2 id="form-heading">{{ "Edit Expense" if editing else "Add Expense" }}</h2>
-            {% if error %}
-                <p class="form-error" id="form-error" role="alert">{{ error }}</p>
-            {% endif %}
-            <form class="expense-form" method="post"
-                  action="{{ url_for('edit_expense', expense_id=editing.id) if editing else url_for('create_expense') }}"
-                  {% if error %}aria-describedby="form-error"{% endif %}>
-                <div class="form-grid">
-                    <div class="field">
-                        <label for="title">Title</label>
-                        <input type="text" id="title" name="title" value="{{ values.title|default('') }}" required>
+            <section id="expense-form" class="panel add-panel" aria-labelledby="form-heading">
+                <h2 id="form-heading">{{ "Edit Expense" if editing else "Add Expense" }}</h2>
+                {% if not totals %}
+                    <p class="form-help">Use Add Currency to enable a currency before adding expenses.</p>
+                {% endif %}
+                {% if error %}
+                    <p class="form-error" id="form-error" role="alert">{{ error }}</p>
+                {% endif %}
+                <form class="expense-form" method="post"
+                      action="{{ url_for('edit_expense', expense_id=editing.id) if editing else url_for('create_expense') }}"
+                      {% if error %}aria-describedby="form-error"{% endif %}>
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="title">Title</label>
+                            <input type="text" id="title" name="title" value="{{ values.title|default('') }}" required>
+                        </div>
+
+                        <div class="field">
+                            <label for="amount">Amount</label>
+                            <input type="number" id="amount" name="amount" step="any"
+                                   value="{{ values.amount|default('') }}" required>
+                        </div>
+
+                        <div class="field">
+                            <label for="currency_code">Currency</label>
+                            <select id="currency_code" name="currency_code" required {% if not totals %}disabled{% endif %}>
+                                <option value="">Select a currency</option>
+                                {% for code in totals %}
+                                    <option value="{{ code }}" data-step="{{ currencies[code].step }}"
+                                            {% if code == values.currency_code|default('') %}selected{% endif %}>
+                                        {{ currencies[code].name }} ({{ code }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="field">
+                            <label for="category">Category</label>
+                            <input type="text" id="category" name="category" value="{{ values.category|default('') }}" required>
+                        </div>
+
+                        <div class="field">
+                            <label for="date">Date</label>
+                            <input type="date" id="date" name="date" value="{{ values.date|default('') }}" required>
+                        </div>
                     </div>
 
-                    <div class="field">
-                        <label for="amount">Amount</label>
-                        <input type="number" id="amount" name="amount" step="{{ 'any' if editing else '0.01' }}"
-                               value="{{ values.amount|default('') }}" required>
+                    <div class="form-actions">
+                        {% if editing %}
+                            <a class="button button--secondary" href="{{ url_for('home', _anchor='expense-form') }}">Cancel</a>
+                        {% endif %}
+                        <button class="button button--add" type="submit" {% if not totals %}disabled{% endif %}>
+                            {{ "Save Changes" if editing else "Add Expense" }}
+                        </button>
                     </div>
+                </form>
+            </section>
 
-                    <div class="field">
-                        <label for="category">Category</label>
-                        <input type="text" id="category" name="category" value="{{ values.category|default('') }}" required>
-                    </div>
-
-                    <div class="field">
-                        <label for="date">Date</label>
-                        <input type="date" id="date" name="date" value="{{ values.date|default('') }}" required>
-                    </div>
-                </div>
-
-                <div class="form-actions">
-                    {% if editing %}
-                        <a class="button button--secondary" href="{{ url_for('home', _anchor='expense-form') }}">Cancel</a>
-                    {% endif %}
-                    <button class="button button--add" type="submit">{{ "Save Changes" if editing else "Add Expense" }}</button>
-                </div>
-            </form>
-        </section>
-
-        <section class="panel" aria-labelledby="expenses-heading">
-            <h2 id="expenses-heading" class="panel-heading">Expenses</h2>
-            {% if expenses %}
-                <div class="table-scroll" role="region" aria-labelledby="expenses-heading" tabindex="0">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th scope="col">Title</th>
-                                <th scope="col" class="amount">Amount</th>
-                                <th scope="col">Category</th>
-                                <th scope="col">Date</th>
-                                <th scope="col" class="action">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for expense in expenses %}
+            <section class="panel" aria-labelledby="expenses-heading">
+                <h2 id="expenses-heading" class="panel-heading">Expenses</h2>
+                {% if expenses %}
+                    <div class="table-scroll" role="region" aria-labelledby="expenses-heading" tabindex="0">
+                        <table>
+                            <thead>
                                 <tr>
-                                    <td class="expense-title">{{ expense.title }}</td>
-                                    <td class="amount">{{ "%.2f"|format(expense.amount) }}</td>
-                                    <td><span class="category">{{ expense.category }}</span></td>
-                                    <td class="expense-date">{{ expense.date }}</td>
-                                    <td class="action">
-                                        <div class="row-actions">
-                                            <a class="button button--secondary" href="{{ url_for('edit_expense', expense_id=expense.id, _anchor='expense-form') }}"
-                                               aria-label="Edit {{ expense.title }}">Edit</a>
-                                            <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id) }}">
-                                                <button class="button button--delete" type="submit" aria-label="Delete {{ expense.title }}">Delete</button>
-                                            </form>
-                                        </div>
-                                    </td>
+                                    <th scope="col">Title</th>
+                                    <th scope="col" class="amount">Amount</th>
+                                    <th scope="col">Category</th>
+                                    <th scope="col">Date</th>
+                                    <th scope="col" class="action">Action</th>
                                 </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% else %}
-                <p class="empty-state">No expenses yet.</p>
-            {% endif %}
-        </section>
+                            </thead>
+                            <tbody>
+                                {% for expense in expenses %}
+                                    <tr>
+                                        <td class="expense-title">{{ expense.title }}</td>
+                                        <td class="amount">{{ expense.amount_minor|currency_amount(expense.currency_code) }} {{ expense.currency_code }}</td>
+                                        <td><span class="category">{{ expense.category }}</span></td>
+                                        <td class="expense-date">{{ expense.date }}</td>
+                                        <td class="action">
+                                            <div class="row-actions">
+                                                <a class="button button--secondary" href="{{ url_for('edit_expense', expense_id=expense.id, _anchor='expense-form') }}"
+                                                   aria-label="Edit {{ expense.title }}">Edit</a>
+                                                <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id) }}">
+                                                    <button class="button button--delete" type="submit" aria-label="Delete {{ expense.title }}">Delete</button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="empty-state">No expenses yet.</p>
+                {% endif %}
+            </section>
+        {% endif %}
     </main>
+
+    {% if not migration_pending %}
+        <dialog class="currency-dialog" id="currency-dialog" aria-labelledby="currency-dialog-heading"
+                {% if picker_error %}data-open="true"{% endif %}>
+            <div class="dialog-heading">
+                <h2 id="currency-dialog-heading">Add Currency</h2>
+                <form method="dialog">
+                    <button class="button button--secondary" type="submit">Close</button>
+                </form>
+            </div>
+
+            {% if picker_error %}
+                <p class="form-error" role="alert">{{ picker_error }}</p>
+            {% endif %}
+
+            <div class="field currency-search">
+                <label for="currency-search">Search by name or code</label>
+                <input id="currency-search" type="search" autocomplete="off" autofocus
+                       aria-controls="currency-options">
+            </div>
+
+            <p class="empty-state" id="currency-search-empty" role="status" hidden>No matching currencies.</p>
+            <ul class="currency-options" id="currency-options">
+                {% for code, currency in currency_options %}
+                    <li class="currency-option" data-currency="{{ currency.name }} {{ code }}">
+                        <div>
+                            <strong>{{ code }}</strong>
+                            <span class="currency-name">{{ currency.name }}</span>
+                            {% if code in totals %}
+                                <span class="currency-label">Enabled{% if counts[code] %} ? {{ counts[code] }} {{ 'expense' if counts[code] == 1 else 'expenses' }}{% endif %}</span>
+                            {% endif %}
+                        </div>
+                        {% if code not in totals %}
+                            <form method="post" action="{{ url_for('add_currency') }}">
+                                <input type="hidden" name="currency_code" value="{{ code }}">
+                                <button class="button button--secondary" type="submit" aria-label="Enable {{ code }}">Enable</button>
+                            </form>
+                        {% elif not counts[code] %}
+                            <form method="post" action="{{ url_for('remove_currency', code=code) }}">
+                                <button class="button button--delete" type="submit" aria-label="Remove {{ code }}">Remove</button>
+                            </form>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </dialog>
+    {% endif %}
 </body>
 </html>
