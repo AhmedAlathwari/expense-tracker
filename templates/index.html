@@ -2,62 +2,96 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Expense Tracker</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    <h1>Expenses</h1>
+    <header class="app-header">
+        <div class="container">
+            <h1>Expense Tracker</h1>
+        </div>
+    </header>
 
-    <section>
-        <h2>Expense Summary</h2>
-        <p>Total Expenses: {{ "%.2f"|format(summary.total_amount) }}</p>
-        <p>Number of Expenses: {{ summary.expense_count }}</p>
-    </section>
+    <main class="container workspace">
+        <section aria-labelledby="summary-heading">
+            <h2 id="summary-heading">Expense Summary</h2>
+            <dl class="summary-grid">
+                <div class="summary-card summary-card--total">
+                    <dt>Total Expenses</dt>
+                    <dd>{{ "%.2f"|format(summary.total_amount) }}</dd>
+                </div>
+                <div class="summary-card summary-card--count">
+                    <dt>Number of Expenses</dt>
+                    <dd>{{ summary.expense_count }}</dd>
+                </div>
+            </dl>
+        </section>
 
-    <form method="post" action="{{ url_for('create_expense') }}">
-        <label for="title">Title</label>
-        <input type="text" id="title" name="title" required>
+        <section class="panel add-panel" aria-labelledby="add-heading">
+            <h2 id="add-heading">Add Expense</h2>
+            <form class="expense-form" method="post" action="{{ url_for('create_expense') }}">
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="title">Title</label>
+                        <input type="text" id="title" name="title" required>
+                    </div>
 
-        <label for="amount">Amount</label>
-        <input type="number" id="amount" name="amount" step="0.01" required>
+                    <div class="field">
+                        <label for="amount">Amount</label>
+                        <input type="number" id="amount" name="amount" step="0.01" required>
+                    </div>
 
-        <label for="category">Category</label>
-        <input type="text" id="category" name="category" required>
+                    <div class="field">
+                        <label for="category">Category</label>
+                        <input type="text" id="category" name="category" required>
+                    </div>
 
-        <label for="date">Date</label>
-        <input type="date" id="date" name="date" required>
+                    <div class="field">
+                        <label for="date">Date</label>
+                        <input type="date" id="date" name="date" required>
+                    </div>
+                </div>
 
-        <button type="submit">Add Expense</button>
-    </form>
+                <button class="button button--add" type="submit">Add Expense</button>
+            </form>
+        </section>
 
-    {% if expenses %}
-        <table>
-            <thead>
-                <tr>
-                    <th scope="col">Title</th>
-                    <th scope="col">Amount</th>
-                    <th scope="col">Category</th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Action</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for expense in expenses %}
-                    <tr>
-                        <td>{{ expense.title }}</td>
-                        <td>{{ "%.2f"|format(expense.amount) }}</td>
-                        <td>{{ expense.category }}</td>
-                        <td>{{ expense.date }}</td>
-                        <td>
-                            <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id) }}">
-                                <button type="submit">Delete</button>
-                            </form>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    {% else %}
-        <p>No expenses yet.</p>
-    {% endif %}
+        <section class="panel" aria-labelledby="expenses-heading">
+            <h2 id="expenses-heading" class="panel-heading">Expenses</h2>
+            {% if expenses %}
+                <div class="table-scroll" role="region" aria-labelledby="expenses-heading" tabindex="0">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Title</th>
+                                <th scope="col" class="amount">Amount</th>
+                                <th scope="col">Category</th>
+                                <th scope="col">Date</th>
+                                <th scope="col" class="action">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for expense in expenses %}
+                                <tr>
+                                    <td class="expense-title">{{ expense.title }}</td>
+                                    <td class="amount">{{ "%.2f"|format(expense.amount) }}</td>
+                                    <td><span class="category">{{ expense.category }}</span></td>
+                                    <td class="expense-date">{{ expense.date }}</td>
+                                    <td class="action">
+                                        <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id) }}">
+                                            <button class="button button--delete" type="submit" aria-label="Delete {{ expense.title }}">Delete</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="empty-state">No expenses yet.</p>
+            {% endif %}
+        </section>
+    </main>
 </body>
 </html>

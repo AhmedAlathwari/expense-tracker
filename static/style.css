@@ -1,0 +1,330 @@
+:root {
+    --emerald-deep: #064e3b;
+    --emerald: #10b981;
+    --mint: #a7f3d0;
+    --brand-ink: #052e24;
+    --emerald-shade: #087154;
+    --page: #f6f8f7;
+    --surface: #fff;
+    --surface-muted: #f0f4f2;
+    --ink: #192822;
+    --muted: #475a51;
+    --border: #dce4df;
+    --input-border: #7b8983;
+    --danger: #8b3838;
+    --danger-border: #b36a6a;
+    --danger-hover: #faeded;
+    --danger-active: #f1dada;
+    --radius: 0.625rem;
+    --shadow: 0 1px 3px rgb(5 46 36 / 7%);
+    --shadow-raised: 0 5px 12px rgb(5 46 36 / 13%);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+h1,
+h2,
+dl,
+dd {
+    margin: 0;
+}
+
+h1 {
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+h2 {
+    font-size: 1.0625rem;
+    font-weight: 700;
+}
+
+:focus-visible {
+    outline: 2px solid var(--emerald-deep);
+    outline-offset: 3px;
+}
+
+.container {
+    width: min(100% - 2rem, 66rem);
+    margin-inline: auto;
+}
+
+.app-header {
+    padding-block: 1rem;
+    border-bottom: 3px solid var(--emerald);
+    background: var(--emerald-deep);
+    color: var(--surface);
+}
+
+.workspace {
+    display: grid;
+    gap: 1.5rem;
+    padding-block: 1.5rem 3rem;
+}
+
+.summary-grid,
+.form-grid {
+    display: grid;
+    gap: 1rem;
+}
+
+.summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 0.625rem;
+}
+
+.summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.summary-card--total {
+    background: linear-gradient(112deg, var(--emerald-deep) 40%, var(--emerald-shade));
+    color: var(--surface);
+}
+
+.summary-card--count {
+    border-color: var(--mint);
+    background: linear-gradient(112deg, var(--mint), color-mix(in srgb, var(--emerald) 65%, var(--mint)));
+    color: var(--brand-ink);
+}
+
+.summary-card dt {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.summary-card dd {
+    margin-top: auto;
+    font-size: 1.875rem;
+    font-weight: 750;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.panel {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+}
+
+.add-panel,
+.panel-heading {
+    padding: 1rem;
+}
+
+.expense-form {
+    display: grid;
+    gap: 1rem;
+    margin-top: 0.75rem;
+}
+
+.field {
+    display: grid;
+    min-width: 0;
+    gap: 0.375rem;
+}
+
+.field label {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.field input {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--input-border);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+}
+
+.field input:focus {
+    border-color: var(--emerald-deep);
+}
+
+.button {
+    min-height: 2.75rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid transparent;
+    border-radius: 0.375rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 150ms var(--ease-out),
+        border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.button--add {
+    background: var(--emerald);
+    color: var(--brand-ink);
+}
+
+.button--add:active {
+    background: var(--brand-ink);
+    color: var(--surface);
+}
+
+.button--delete {
+    border-color: var(--danger-border);
+    background: transparent;
+    color: var(--danger);
+}
+
+.button--delete:active {
+    background: var(--danger-active);
+}
+
+.table-scroll {
+    overflow-x: auto;
+    border-top: 1px solid var(--border);
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.table-scroll:focus-visible {
+    outline-offset: -3px;
+}
+
+table {
+    width: 100%;
+    min-width: 38rem;
+    border-collapse: collapse;
+}
+
+th,
+td {
+    padding: 0.625rem 1rem;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+th {
+    background: var(--surface-muted);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+
+td {
+    border-top: 1px solid var(--border);
+    font-size: 0.9375rem;
+}
+
+.expense-title {
+    font-weight: 600;
+}
+
+.amount,
+.expense-date {
+    font-variant-numeric: tabular-nums;
+}
+
+.expense-date {
+    white-space: nowrap;
+}
+
+.amount,
+.action {
+    text-align: right;
+}
+
+.category {
+    display: inline-block;
+    padding: 0.1875rem 0.5rem;
+    border-radius: 0.25rem;
+    background: var(--surface-muted);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.empty-state {
+    margin: 0;
+    padding: 1.5rem 1rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    text-align: center;
+}
+
+@media (min-width: 40rem) {
+    .container {
+        width: min(100% - 3rem, 66rem);
+    }
+
+    .workspace {
+        padding-top: 2rem;
+    }
+
+    .summary-card,
+    .add-panel,
+    .panel-heading {
+        padding: 1.25rem 1.5rem;
+    }
+
+    .form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .button--add {
+        justify-self: end;
+    }
+
+    th,
+    td {
+        padding-inline: 1.5rem;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .summary-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-raised);
+    }
+
+    .button--add:hover:not(:active) {
+        background: var(--emerald-deep);
+        color: var(--surface);
+    }
+
+    .button--delete:hover:not(:active) {
+        background: var(--danger-hover);
+    }
+
+    tbody tr:hover {
+        background: var(--page);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .summary-card,
+    .button {
+        transition: none;
+    }
+
+    .summary-card:hover {
+        transform: none;
+    }
+}
