@@ -56,6 +56,10 @@ def mark_request(event, message, **fields):
     g.application_event = event, message, fields
 
 
+def mark_request_error(event, message, **fields):
+    g.application_error = event, message, fields
+
+
 def exception_event(error_type, traceback):
     details = {"exception_type": error_type.__name__}
     for frame, line in walk_tb(traceback):
@@ -73,7 +77,8 @@ def exception_event(error_type, traceback):
 class LoggedFlask(Flask):
     def log_exception(self, exc_info):
         error_type, _, traceback = exc_info
-        g.application_error = exception_event(error_type, traceback)
+        event, message, fields = exception_event(error_type, traceback)
+        mark_request_error(event, message, **fields)
 
 
 def start_request_timer():
@@ -82,7 +87,7 @@ def start_request_timer():
 
 def log_response(response):
     status = response.status_code
-    if request.endpoint == "static" and status < 400:
+    if request.endpoint in {"static", "health"} and status < 400:
         return response
 
     matched_expense = EXPENSE_PATH.fullmatch(request.path) if request.url_rule is None else None

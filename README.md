@@ -47,3 +47,12 @@ The migration adds columns and an enabled-currency table in one SQLite transacti
 Run the local application with `.\.venv\Scripts\python.exe -B app.py`. It writes one JSON object per line to standard output. Request records use normalized route patterns and include the response status and processing time. Successful static asset requests are omitted. Each logged request emits one record, using an operation-specific event when available.
 
 Successful operations are `INFO`, rejected requests are `WARNING`, and server failures are `ERROR`. Exception logs include the type and an application source location when available. Submitted values, financial amounts, cookies, raw URLs, and exception messages are excluded.
+
+## Health endpoint
+
+`GET /health` probes SQLite and the required tables using a read-only connection. It returns JSON with HTTP 200 when ready or HTTP 503 when the database is unavailable or needs migration.
+
+- HTTP 200: `{"status":"healthy","database":"connected"}`
+- HTTP 503: `{"status":"unhealthy","database":"unavailable"}`
+
+With the local application running, run `curl.exe -i http://127.0.0.1:5000/health` in PowerShell. A future Docker health check can use this route to check readiness. Successful probes are omitted from application logs; failed probes emit one structured error event.

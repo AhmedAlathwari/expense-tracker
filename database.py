@@ -28,6 +28,17 @@ def get_connection():
     return connection
 
 
+def check_database_health():
+    uri = DATABASE_PATH.resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=1.0)) as connection:
+        connection.execute(
+            """
+            SELECT (SELECT 1 FROM expenses LIMIT 1),
+                   (SELECT 1 FROM enabled_currencies LIMIT 1)
+            """
+        ).fetchone()
+
+
 def init_db(legacy_currency=None):
     if legacy_currency is not None and legacy_currency not in CURRENCIES:
         raise ValueError("Select a supported ISO currency code.")

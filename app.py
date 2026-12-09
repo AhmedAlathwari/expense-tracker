@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 from datetime import date
 from math import cos, radians, sin
 
@@ -13,6 +14,7 @@ from application_logging import (
     log_event,
     log_response,
     mark_request,
+    mark_request_error,
     start_request_timer,
 )
 
@@ -22,6 +24,7 @@ from database import (
     CurrencyInUse,
     LegacyCurrencyRequired,
     add_expense,
+    check_database_health,
     delete_expense,
     disable_currency,
     enable_currency,
@@ -79,7 +82,7 @@ def migrate_expenses_command(legacy_currency):
 
 @app.before_request
 def require_currency_migration():
-    if app.config.get("CURRENCY_MIGRATION_PENDING") and request.endpoint != "static":
+    if app.config.get("CURRENCY_MIGRATION_PENDING") and request.endpoint not in {"static", "health"}:
         return render_template("index.html", migration_pending=True), 503
 
 
@@ -166,6 +169,23 @@ def redirect_home(removed_currency=None):
 @app.get("/")
 def home():
     return render_expenses()
+
+
+def health_unavailable(**details):
+    mark_request_error("health_check_failed", "Database health check failed.", **details)
+    return {"status": "unhealthy", "database": "unavailable"}, 503
+
+
+@app.get("/health")
+def health():
+    if app.config.get("CURRENCY_MIGRATION_PENDING"):
+        return health_unavailable(reason="migration_required")
+
+    try:
+        check_database_health()
+    except (sqlite3.Error, OSError) as error:
+        return health_unavailable(exception_type=type(error).__name__)
+    return {"status": "healthy", "database": "connected"}, 200
 
 
 def submitted_currency():
