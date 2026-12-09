@@ -41,3 +41,9 @@ The migration adds columns and an enabled-currency table in one SQLite transacti
 - The donut uses the number of expenses in each currency. Monetary totals stay separate.
 - A browser cookie remembers the currency of the last successful add for up to 180 days. Editing uses the record's current currency, and removing a currency clears that preference if it was selected.
 - The header uses the supplied logo, trimmed and resized as a transparent PNG. The original image is preserved.
+
+## Application logs
+
+Run the local application with `.\.venv\Scripts\python.exe -B app.py`. It writes one JSON object per line to standard output. Request records use normalized route patterns and include the response status and processing time. Successful static asset requests are omitted. Each logged request emits one record, using an operation-specific event when available.
+
+Successful operations are `INFO`, rejected requests are `WARNING`, and server failures are `ERROR`. Exception logs include the type and an application source location when available. Submitted values, financial amounts, cookies, raw URLs, and exception messages are excluded.

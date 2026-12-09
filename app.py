@@ -1,9 +1,20 @@
+import logging
 from datetime import date
 from math import cos, radians, sin
 
 import click
-from flask import Flask, abort, redirect, render_template, request, url_for
+from flask import abort, redirect, render_template, request, url_for
 from werkzeug.routing import IntegerConverter
+from werkzeug.serving import run_simple
+
+from application_logging import (
+    LoggedFlask,
+    exception_event,
+    log_event,
+    log_response,
+    mark_request,
+    start_request_timer,
+)
 
 from currencies import CURRENCIES, MAX_MINOR_UNITS, format_minor_amount, parse_minor_amount
 from database import (
@@ -32,12 +43,25 @@ class ExpenseIDConverter(IntegerConverter):
         super().__init__(url_map, min=1, max=2**63 - 1)
 
 
-app = Flask(__name__)
+class InvalidExpenseCurrency(ValueError):
+    pass
+
+
+app = LoggedFlask(__name__)
+app.before_request(start_request_timer)
+app.after_request(log_response)
 app.url_map.converters["expense_id"] = ExpenseIDConverter
 try:
     init_db()
 except LegacyCurrencyRequired:
     app.config["CURRENCY_MIGRATION_PENDING"] = True
+    log_event(logging.WARNING, "migration_required", "Currency migration is required before serving expenses.")
+except Exception as error:
+    event, message, details = exception_event(type(error), error.__traceback__)
+    log_event(logging.ERROR, event, message, **details)
+    raise RuntimeError("Expense Tracker could not initialize.") from None
+else:
+    log_event(logging.INFO, "application_initialized", "Application initialized.")
 
 CURRENCY_OPTIONS = sorted(CURRENCIES.items(), key=lambda entry: (entry[1].name.casefold(), entry[0]))
 
@@ -157,21 +181,27 @@ def add_currency():
     if code and code.isascii():
         code = code.upper()
     if code not in CURRENCIES:
+        mark_request("invalid_currency", "Currency enable request was rejected.")
         return render_expenses(picker_error="Select a supported ISO currency."), 400
     enable_currency(code)
+    mark_request("currency_enabled", "Requested currency is enabled.", currency=code)
     return redirect_home()
 
 
 @app.post("/currencies/<code>/remove")
 def remove_currency(code):
     if code not in CURRENCIES:
+        mark_request("invalid_currency", "Currency removal request used an unsupported currency.")
         abort(404)
     try:
         removed = disable_currency(code)
     except CurrencyInUse:
+        mark_request("currency_in_use", "Currency removal was blocked by existing expenses.", currency=code)
         return render_expenses(picker_error="This currency has expenses and cannot be removed."), 409
     if not removed:
+        mark_request("currency_not_enabled", "Currency was not enabled.", currency=code)
         abort(404)
+    mark_request("currency_removed", "Currency removed.", currency=code)
     response = redirect_home(removed_currency=code)
     if request.cookies.get(LAST_CURRENCY_COOKIE) == code:
         response.delete_cookie(LAST_CURRENCY_COOKIE, httponly=True, samesite="Lax")
@@ -192,7 +222,7 @@ def validate_expense(values):
         values[field] for field in ("title", "amount", "category", "date", "currency_code")
     )
     if code is None:
-        raise ValueError("Select exactly one currency.")
+        raise InvalidExpenseCurrency("Select exactly one currency.")
     if not all((title, amount, category, expense_date, code)):
         raise ValueError("Title, amount, category, date, and currency are required.")
     # HTML maxlength measures UTF-16 code units, including two units for some characters.
@@ -201,7 +231,7 @@ def validate_expense(values):
     if len(category.encode("utf-16-le")) // 2 > CATEGORY_MAX_LENGTH:
         raise ValueError(f"Category must be at most {CATEGORY_MAX_LENGTH} characters.")
     if code not in CURRENCIES:
-        raise ValueError("Select a supported ISO currency.")
+        raise InvalidExpenseCurrency("Select a supported ISO currency.")
 
     amount_minor = parse_minor_amount(amount, CURRENCIES[code].minor_units)
 
@@ -222,15 +252,33 @@ def validate_expense(values):
     }
 
 
+def expense_validation_error(error, values, editing=None):
+    fields = {"expense_id": editing["id"]} if editing is not None else {}
+    if isinstance(error, CurrencyDisabled):
+        mark_request("currency_disabled", "Expense used a disabled currency.", currency=values["currency_code"], **fields)
+        error_message = "Select an enabled currency."
+    elif isinstance(error, InvalidExpenseCurrency):
+        mark_request("invalid_currency", "Expense used an invalid currency selection.", **fields)
+        error_message = str(error)
+    else:
+        mark_request("invalid_expense_input", "Expense validation failed.", **fields)
+        error_message = str(error)
+    return render_expenses(editing=editing, values=values, error=error_message), 400
+
+
 @app.post("/expenses")
 def create_expense():
     values = expense_form_values()
     try:
-        add_expense(**validate_expense(values))
-    except CurrencyDisabled:
-        return render_expenses(values=values, error="Select an enabled currency."), 400
+        validated = validate_expense(values)
     except ValueError as error:
-        return render_expenses(values=values, error=str(error)), 400
+        return expense_validation_error(error, values)
+
+    try:
+        expense_id = add_expense(**validated)
+    except CurrencyDisabled as error:
+        return expense_validation_error(error, values)
+    mark_request("expense_created", "Expense created.", expense_id=expense_id, currency=values["currency_code"])
     response = redirect_home()
     response.set_cookie(
         LAST_CURRENCY_COOKIE,
@@ -256,14 +304,18 @@ def edit_expense(expense_id):
 
     values = expense_form_values()
     try:
-        updated = update_expense(expense_id, **validate_expense(values))
-    except CurrencyDisabled:
-        return render_expenses(editing=expense, values=values, error="Select an enabled currency."), 400
+        validated = validate_expense(values)
     except ValueError as error:
-        return render_expenses(editing=expense, values=values, error=str(error)), 400
+        return expense_validation_error(error, values, editing=expense)
+
+    try:
+        updated = update_expense(expense_id, **validated)
+    except CurrencyDisabled as error:
+        return expense_validation_error(error, values, editing=expense)
 
     if not updated:
         abort(404)
+    mark_request("expense_updated", "Expense updated.", expense_id=expense_id, currency=values["currency_code"])
     return redirect_home()
 
 
@@ -271,8 +323,9 @@ def edit_expense(expense_id):
 def remove_expense(expense_id):
     if not delete_expense(expense_id):
         abort(404)
+    mark_request("expense_deleted", "Expense deleted.", expense_id=expense_id)
     return redirect_home()
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000)
+    run_simple("127.0.0.1", 5000, app, threaded=True)

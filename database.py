@@ -163,6 +163,7 @@ def add_expense(title, amount_minor, category, date, currency_code):
         )
         if not result.rowcount:
             raise CurrencyDisabled()
+        return result.lastrowid
 
 
 def update_expense(expense_id, title, amount_minor, category, date, currency_code):
