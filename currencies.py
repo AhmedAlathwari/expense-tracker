@@ -1,9 +1,11 @@
 import csv
+import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 
 MAX_MINOR_UNITS = 2**63 - 1
+AMOUNT_PATTERN = re.compile(r"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
 @dataclass(frozen=True)
@@ -24,8 +26,8 @@ with Path(__file__).with_name("currencies.tsv").open(encoding="utf-8", newline="
 
 
 def parse_minor_amount(text: str, minor_units: int) -> int:
-    if len(text) > 64 or "_" in text:
-        raise ValueError("Enter a positive amount within the supported range.")
+    if len(text) > 64 or not AMOUNT_PATTERN.fullmatch(text):
+        raise ValueError("Enter a valid number for the amount.")
 
     try:
         amount = Decimal(text)

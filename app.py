@@ -3,8 +3,9 @@ from math import cos, radians, sin
 
 import click
 from flask import Flask, abort, redirect, render_template, request, url_for
+from werkzeug.routing import IntegerConverter
 
-from currencies import CURRENCIES, format_minor_amount, parse_minor_amount
+from currencies import CURRENCIES, MAX_MINOR_UNITS, format_minor_amount, parse_minor_amount
 from database import (
     CurrencyDisabled,
     CurrencyInUse,
@@ -19,7 +20,20 @@ from database import (
     update_expense,
 )
 
+TITLE_MAX_LENGTH = 100
+CATEGORY_MAX_LENGTH = 50
+
+
+class ExpenseIDConverter(IntegerConverter):
+    # Bound the digit count before Werkzeug attempts an integer conversion.
+    regex = r"[0-9]{1,19}"
+
+    def __init__(self, url_map):
+        super().__init__(url_map, min=1, max=2**63 - 1)
+
+
 app = Flask(__name__)
+app.url_map.converters["expense_id"] = ExpenseIDConverter
 try:
     init_db()
 except LegacyCurrencyRequired:
@@ -84,6 +98,7 @@ def chart_segments(counts, total_count):
 def render_expenses(editing=None, values=None, error=None, picker_error=None):
     enabled, expenses = get_expense_data()
     groups = {code: [] for code in enabled}
+    # Python integers keep currency totals exact even above SQLite's integer range.
     totals = dict.fromkeys(enabled, 0)
     for expense in expenses:
         code = expense["currency_code"]
@@ -108,6 +123,9 @@ def render_expenses(editing=None, values=None, error=None, picker_error=None):
         selected_currency=selected_currency,
         currency_options=CURRENCY_OPTIONS,
         currencies=CURRENCIES,
+        max_minor_units=MAX_MINOR_UNITS,
+        title_max_length=TITLE_MAX_LENGTH,
+        category_max_length=CATEGORY_MAX_LENGTH,
         editing=editing,
         values=values,
         error=error,
@@ -126,9 +144,18 @@ def home():
     return render_expenses()
 
 
+def submitted_currency():
+    codes = request.form.getlist("currency_code")
+    if len(codes) > 1:
+        return None
+    return codes[0].strip() if codes else ""
+
+
 @app.post("/currencies")
 def add_currency():
-    code = request.form.get("currency_code", "").strip().upper()
+    code = submitted_currency()
+    if code and code.isascii():
+        code = code.upper()
     if code not in CURRENCIES:
         return render_expenses(picker_error="Select a supported ISO currency."), 400
     enable_currency(code)
@@ -152,18 +179,27 @@ def remove_currency(code):
 
 
 def expense_form_values():
-    return {
+    values = {
         field: request.form.get(field, "").strip()
-        for field in ("title", "amount", "category", "date", "currency_code")
+        for field in ("title", "amount", "category", "date")
     }
+    values["currency_code"] = submitted_currency()
+    return values
 
 
 def validate_expense(values):
     title, amount, category, expense_date, code = (
         values[field] for field in ("title", "amount", "category", "date", "currency_code")
     )
+    if code is None:
+        raise ValueError("Select exactly one currency.")
     if not all((title, amount, category, expense_date, code)):
         raise ValueError("Title, amount, category, date, and currency are required.")
+    # HTML maxlength measures UTF-16 code units, including two units for some characters.
+    if len(title.encode("utf-16-le")) // 2 > TITLE_MAX_LENGTH:
+        raise ValueError(f"Title must be at most {TITLE_MAX_LENGTH} characters.")
+    if len(category.encode("utf-16-le")) // 2 > CATEGORY_MAX_LENGTH:
+        raise ValueError(f"Category must be at most {CATEGORY_MAX_LENGTH} characters.")
     if code not in CURRENCIES:
         raise ValueError("Select a supported ISO currency.")
 
@@ -207,10 +243,8 @@ def create_expense():
     return response
 
 
-@app.route("/expenses/<int:expense_id>/edit", methods=["GET", "POST"])
+@app.route("/expenses/<expense_id:expense_id>/edit", methods=["GET", "POST"])
 def edit_expense(expense_id):
-    if expense_id >= 2**63:
-        abort(404)
     expense = get_expense(expense_id)
     if expense is None:
         abort(404)
@@ -233,7 +267,7 @@ def edit_expense(expense_id):
     return redirect_home()
 
 
-@app.post("/expenses/<int:expense_id>/delete")
+@app.post("/expenses/<expense_id:expense_id>/delete")
 def remove_expense(expense_id):
     if not delete_expense(expense_id):
         abort(404)

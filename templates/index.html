@@ -68,12 +68,12 @@
                         <div class="form-grid">
                             <div class="field">
                                 <label for="title">Title</label>
-                                <input type="text" id="title" name="title" value="{{ values.title|default('') }}" required>
+                                <input type="text" id="title" name="title" maxlength="{{ title_max_length }}" value="{{ values.title|default('') }}" required>
                             </div>
 
                             <div class="field">
                                 <label for="amount">Amount</label>
-                                <input type="number" id="amount" name="amount" step="any"
+                                <input type="number" id="amount" name="amount" min="0" step="any"
                                        value="{{ values.amount|default('') }}" required>
                             </div>
 
@@ -83,6 +83,7 @@
                                     <option value="">Select a currency</option>
                                     {% for code in totals %}
                                         <option value="{{ code }}" data-step="{{ currencies[code].step }}"
+                                                data-max="{{ max_minor_units|currency_amount(code) }}"
                                                 {% if code == values.currency_code|default('') %}selected{% endif %}>
                                             {{ currencies[code].name }} ({{ code }})
                                         </option>
@@ -92,12 +93,12 @@
 
                             <div class="field">
                                 <label for="category">Category</label>
-                                <input type="text" id="category" name="category" value="{{ values.category|default('') }}" required>
+                                <input type="text" id="category" name="category" maxlength="{{ category_max_length }}" value="{{ values.category|default('') }}" required>
                             </div>
 
                             <div class="field">
                                 <label for="date">Date</label>
-                                <input type="date" id="date" name="date" value="{{ values.date|default('') }}" required>
+                                <input type="date" id="date" name="date" min="0001-01-01" max="9999-12-31" value="{{ values.date|default('') }}" required>
                             </div>
                         </div>
 

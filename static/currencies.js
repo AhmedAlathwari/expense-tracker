@@ -47,9 +47,12 @@ const currency = document.querySelector("#currency_code");
 const amount = document.querySelector("#amount");
 
 if (currency && amount) {
-    function updateAmountStep() {
-        amount.step = currency.selectedOptions[0]?.dataset.step || "any";
+    function updateAmountConstraints() {
+        const {step, max} = currency.selectedOptions[0]?.dataset ?? {};
+        amount.min = step || "0";
+        amount.max = max || "";
+        amount.step = step || "any";
     }
-    currency.addEventListener("change", updateAmountStep);
-    updateAmountStep();
+    currency.addEventListener("change", updateAmountConstraints);
+    updateAmountConstraints();
 }
