@@ -56,3 +56,21 @@ Successful operations are `INFO`, rejected requests are `WARNING`, and server fa
 - HTTP 503: `{"status":"unhealthy","database":"unavailable"}`
 
 With the local application running, run `curl.exe -i http://127.0.0.1:5000/health` in PowerShell. A future Docker health check can use this route to check readiness. Successful probes are omitted from application logs; failed probes emit one structured error event.
+
+## Testing
+
+The Pytest suite covers monetary unit conversion, the dashboard and currency filter, expense and currency operations, input validation, health responses, and structured logs.
+
+Run the suite from the project root:
+
+```text
+python -m pytest -v
+```
+
+On Windows, run the existing virtual environment directly:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+Each application test configures a separate temporary SQLite database before importing or initializing the Flask application. Fixtures remove the test database after use. Flask's test client runs in-process without a development server, network access, or containers. The same command is intended for future GitHub Actions execution.
