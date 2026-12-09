@@ -1,0 +1,21 @@
+# Allow only the files needed by the runtime and test stages.
+**
+!Dockerfile
+!.dockerignore
+!requirements-runtime.txt
+!requirements.txt
+!app.py
+!application_logging.py
+!currencies.py
+!database.py
+!currencies.tsv
+!templates/
+!templates/*.html
+!static/
+!static/*.css
+!static/*.js
+!static/images/
+!static/images/expense-tracker-logo.png
+!static/images/favicon.png
+!tests/
+!tests/*.py

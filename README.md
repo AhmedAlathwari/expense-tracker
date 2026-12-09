@@ -55,7 +55,7 @@ Successful operations are `INFO`, rejected requests are `WARNING`, and server fa
 - HTTP 200: `{"status":"healthy","database":"connected"}`
 - HTTP 503: `{"status":"unhealthy","database":"unavailable"}`
 
-With the local application running, run `curl.exe -i http://127.0.0.1:5000/health` in PowerShell. A future Docker health check can use this route to check readiness. Successful probes are omitted from application logs; failed probes emit one structured error event.
+With the local application running, run `curl.exe -i http://127.0.0.1:5000/health` in PowerShell. Successful probes are omitted from application logs; failed probes emit one structured error event.
 
 ## Testing
 
@@ -74,3 +74,36 @@ On Windows, run the existing virtual environment directly:
 ```
 
 Each application test configures a separate temporary SQLite database before importing or initializing the Flask application. Fixtures remove the test database after use. Flask's test client runs in-process without a development server, network access, or containers. The same command is intended for future GitHub Actions execution.
+
+## Docker
+
+Use Docker Desktop in Linux-container mode on Windows, or Docker Engine on Linux. Run the commands from the project root.
+
+```text
+docker build -t expense-tracker:local .
+docker run -d --name expense-tracker-local -p 127.0.0.1:5001:5000 expense-tracker:local
+```
+
+Open [Expense Tracker](http://127.0.0.1:5001/) or check [application health](http://127.0.0.1:5001/health). If port 5001 is busy, use another free localhost port and update both URLs.
+
+```text
+docker ps -a --filter name=expense-tracker-local
+docker inspect --format '{{.State.Health.Status}}' expense-tracker-local
+docker logs expense-tracker-local
+```
+
+The container initializes its own SQLite database. Stopping and starting the same container preserves its records. Removing the container deletes its database. Persistent storage across container replacement is planned for Task 17 with Docker Compose and a volume.
+
+```text
+docker stop expense-tracker-local
+docker start expense-tracker-local
+```
+
+To discard the container and its data, stop it first, then run `docker rm expense-tracker-local`. The Windows development database is independent.
+
+To run the existing tests in Linux Docker:
+
+```text
+docker build --target test -t expense-tracker:tests .
+docker run --rm --network none expense-tracker:tests
+```
