@@ -1,0 +1,21 @@
+name: expense-tracker
+
+services:
+  app:
+    build:
+      context: .
+      target: runtime
+    image: expense-tracker:compose
+    ports:
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - sqlite-data:/app/instance
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  sqlite-data:

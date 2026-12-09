@@ -92,7 +92,7 @@ docker inspect --format '{{.State.Health.Status}}' expense-tracker-local
 docker logs expense-tracker-local
 ```
 
-The container initializes its own SQLite database. Stopping and starting the same container preserves its records. Removing the container deletes its database. Persistent storage across container replacement is planned for Task 17 with Docker Compose and a volume.
+The container initializes its own SQLite database. Stopping and starting the same container preserves its records. Removing the container deletes its database. Use Docker Compose below to preserve data across container replacement.
 
 ```text
 docker stop expense-tracker-local
@@ -107,3 +107,29 @@ To run the existing tests in Linux Docker:
 docker build --target test -t expense-tracker:tests .
 docker run --rm --network none expense-tracker:tests
 ```
+
+## Docker Compose
+
+Use Docker Desktop with Linux containers or Docker Engine with the Docker Compose plugin. Run the commands from the project root. Compose builds the existing Dockerfile's `runtime` target and uses its Gunicorn command, non-root user, and health check.
+
+If the standalone Expense Tracker container still uses port 5001, stop it with `docker stop expense-tracker-local` before starting Compose.
+
+```text
+docker compose config
+docker compose up -d --build
+docker compose ps
+docker compose logs app
+```
+
+Open [Expense Tracker](http://127.0.0.1:5001/) or check [application health](http://127.0.0.1:5001/health).
+
+```text
+docker compose restart app
+docker compose stop
+docker compose up -d
+docker compose down
+```
+
+`docker compose stop` stops the service and keeps its container. `docker compose down` removes the project container and default network while retaining the named volume. Compose mounts `expense-tracker_sqlite-data` at `/app/instance`. SQLite initializes its database there on first startup. The same data survives service restarts, container recreation, and a normal `down` followed by `up`.
+
+**Data loss warning:** `docker compose down -v` deletes the project's named volume and can permanently delete all expenses and enabled currencies. Use `docker compose stop` or `docker compose down` to keep the data.
