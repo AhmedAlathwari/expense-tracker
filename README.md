@@ -73,7 +73,7 @@ On Windows, run the existing virtual environment directly:
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Each application test configures a separate temporary SQLite database before importing or initializing the Flask application. Fixtures remove the test database after use. Flask's test client runs in-process without a development server, network access, or containers. The same command is intended for future GitHub Actions execution.
+Each application test configures a separate temporary SQLite database before importing or initializing the Flask application. Fixtures remove the test database after use. Flask's test client runs in-process without a development server, network access, or containers.
 
 ## Docker
 
@@ -133,3 +133,17 @@ docker compose down
 `docker compose stop` stops the service and keeps its container. `docker compose down` removes the project container and default network while retaining the named volume. Compose mounts `expense-tracker_sqlite-data` at `/app/instance`. SQLite initializes its database there on first startup. The same data survives service restarts, container recreation, and a normal `down` followed by `up`.
 
 **Data loss warning:** `docker compose down -v` deletes the project's named volume and can permanently delete all expenses and enabled currencies. Use `docker compose stop` or `docker compose down` to keep the data.
+
+## Continuous integration
+
+[![Expense Tracker CI](https://github.com/AhmedAlathwari/expense-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AhmedAlathwari/expense-tracker/actions/workflows/ci.yml)
+
+GitHub Actions runs the CI workflow for pushes to `main`, pull requests targeting `main`, and manual runs. It checks and packages each change on Ubuntu in three sequential jobs:
+
+1. **Build** installs the Python dependencies, runs `pip check`, validates source syntax and required files, and checks the Compose configuration.
+2. **Test** runs after Build passes. Pytest uses temporary SQLite databases and produces a JUnit XML report, which is uploaded even if completed tests fail.
+3. **Package** runs after Test passes. It builds the Dockerfile's runtime target, verifies the container and HTTP endpoints, and uploads the compressed image tagged with the workflow commit.
+
+Open the repository's **Actions** tab, select **Expense Tracker CI**, and open a run. Select a failed job and expand its failed step to inspect the logs. Under **Artifacts** on the run summary, download `pytest-report` or `expense-tracker-image-<commit>` when available. Both are retained for seven days. Extract the image artifact and run `docker load -i expense-tracker-image.tar.gz` to import it locally.
+
+The workflow provides continuous integration and packaging. Image archives are stored with the workflow run, with no registry publishing or automatic production deployment.
