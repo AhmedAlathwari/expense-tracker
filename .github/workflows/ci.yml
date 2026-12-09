@@ -35,7 +35,7 @@ jobs:
 
       - name: Validate application sources and deployment configuration
         run: |
-          for file in app.py application_logging.py currencies.py database.py currencies.tsv \
+          for file in app.py application_logging.py application_metrics.py currencies.py database.py currencies.tsv \
               templates/index.html templates/_expense_distribution.html templates/_expense_groups.html \
               static/style.css static/currencies.js static/dashboard.js \
               static/images/expense-tracker-logo.png static/images/favicon.png \
@@ -125,6 +125,10 @@ jobs:
           printf 'GET /: %s; GET /health: %s; Docker health: %s\n' "$home_status" "$health_status" "$health"
           [[ "$home_status" == 200 && "$health_status" == 200 ]]
           python -c 'import json, sys; sys.exit(json.load(open(sys.argv[1])) != {"status": "healthy", "database": "connected"})' "$RUNNER_TEMP/expense-health.json"
+          metrics_status=$(curl --silent --show-error --max-time 5 --output "$RUNNER_TEMP/expense-metrics.txt" --write-out '%{http_code}' "$endpoint/metrics")
+          printf 'GET /metrics: %s\n' "$metrics_status"
+          [[ "$metrics_status" == 200 ]]
+          grep -Fxq '# TYPE expense_tracker_http_requests_total counter' "$RUNNER_TEMP/expense-metrics.txt"
           [[ "$(docker exec "$container_id" id -u)" == 10001 ]]
           [[ "$(docker exec "$container_id" id -g)" == 10001 ]]
 

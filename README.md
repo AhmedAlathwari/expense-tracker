@@ -147,3 +147,66 @@ GitHub Actions runs the CI workflow for pushes to `main`, pull requests targetin
 Open the repository's **Actions** tab, select **Expense Tracker CI**, and open a run. Select a failed job and expand its failed step to inspect the logs. Under **Artifacts** on the run summary, download `pytest-report` or `expense-tracker-image-<commit>` when available. Both are retained for seven days. Extract the image artifact and run `docker load -i expense-tracker-image.tar.gz` to import it locally.
 
 The workflow provides continuous integration and packaging. Image archives are stored with the workflow run, with no registry publishing or automatic production deployment.
+
+## Application metrics
+
+Open [the local metrics endpoint](http://127.0.0.1:5001/metrics), or use `/metrics` on port 5000 when running the Windows development server. The official `prometheus-client` package exposes Prometheus text metrics without querying SQLite. Logs describe individual requests and errors. Metrics summarize traffic and latency over time without exposing submitted expense data.
+
+| Metric | Type | What it measures |
+| --- | --- | --- |
+| `expense_tracker_http_requests_total` | Counter | Counts completed requests by `method`, `route`, and `status_code`. The value increases until the process restarts. |
+| `expense_tracker_http_request_duration_seconds` | Histogram | Observes request duration in seconds by `method` and `route`, from Flask's request start to response handling using a monotonic clock. It exports bucket counts, total time, and observation count. |
+| `process_start_time_seconds` | Gauge | Start time of the application process as a Unix timestamp, available on Linux. |
+| `process_cpu_seconds_total` | Counter | CPU seconds used by the application process on Linux. Its rate is CPU seconds per second, in CPU cores. |
+| `process_resident_memory_bytes` | Gauge | Resident memory of the application process on Linux, in bytes. |
+
+Routes use Flask rules such as `/expenses/<expense_id:expense_id>/edit`. Requests without a matching rule use `<unmatched>`, and methods outside the HTTP method allowlist use `OTHER`. Labels never contain expense IDs, currency codes, query strings, or form contents. Requests to `/health`, `/metrics`, and requests matched by Flask's static route are excluded. Successful health checks and scrapes are omitted from application logs.
+
+Gunicorn runs one worker with four threads. The threads share one in-memory registry. Counts reset when the worker restarts, and the Linux process metrics describe that worker. The Windows development server exposes the HTTP metrics. The standard Linux process samples are absent on Windows. Process CPU and memory describe the application worker only. Aggregating metrics from multiple workers would require separate configuration.
+
+Generate ordinary traffic and a rejected submission without creating records:
+
+```powershell
+curl.exe -sS http://127.0.0.1:5001/metrics
+curl.exe -sS -o NUL http://127.0.0.1:5001/
+curl.exe -sS -o NUL -w "%{http_code}`n" -X POST http://127.0.0.1:5001/expenses
+curl.exe -sS http://127.0.0.1:5001/metrics
+```
+
+Prometheus and Grafana are planned for Task 20. Prometheus will generate `up` when scraping this endpoint. A successful scrape means Prometheus reached and parsed the endpoint. The separate `/health` route checks application and SQLite readiness, so a successful scrape can coexist with an unhealthy database.
+
+### PromQL examples
+
+These examples are for a future Prometheus server. The process queries operate per scraped instance. In a shared Prometheus, scope the selectors to the Expense Tracker scrape job. Display missing series as no data where that distinction matters. The latency queries omit results with no observations, and the percentage query omits results with no requests.
+
+```promql
+# Total completed requests in the current process
+sum(expense_tracker_http_requests_total) or vector(0)
+
+# Requests per second over five minutes
+sum(rate(expense_tracker_http_requests_total[5m])) or vector(0)
+
+# Average response time in seconds
+sum(rate(expense_tracker_http_request_duration_seconds_sum[5m]))
+  / (sum(rate(expense_tracker_http_request_duration_seconds_count[5m])) > 0)
+
+# 95th-percentile response time in seconds
+histogram_quantile(0.95, sum by (le) (rate(expense_tracker_http_request_duration_seconds_bucket[5m])))
+  and (sum(rate(expense_tracker_http_request_duration_seconds_count[5m])) > 0)
+
+# 4xx and 5xx requests per second
+sum(rate(expense_tracker_http_requests_total{status_code=~"4.."}[5m])) or vector(0)
+sum(rate(expense_tracker_http_requests_total{status_code=~"5.."}[5m])) or vector(0)
+
+# Server error percentage
+100 * (sum(rate(expense_tracker_http_requests_total{status_code=~"5.."}[5m])) or vector(0))
+  / (sum(rate(expense_tracker_http_requests_total[5m])) > 0)
+
+# HTTP status distribution as requests per second
+sum by (status_code) (rate(expense_tracker_http_requests_total[5m]))
+
+# Worker uptime in seconds, CPU cores, and resident memory in bytes
+time() - process_start_time_seconds
+rate(process_cpu_seconds_total[5m])
+process_resident_memory_bytes
+```

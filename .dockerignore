@@ -6,6 +6,7 @@
 !requirements.txt
 !app.py
 !application_logging.py
+!application_metrics.py
 !currencies.py
 !database.py
 !currencies.tsv

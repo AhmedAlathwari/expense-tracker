@@ -18,6 +18,7 @@ from application_logging import (
     start_request_timer,
 )
 
+from application_metrics import register_metrics
 from currencies import CURRENCIES, MAX_MINOR_UNITS, format_minor_amount, parse_minor_amount
 from database import (
     CurrencyDisabled,
@@ -53,6 +54,7 @@ class InvalidExpenseCurrency(ValueError):
 app = LoggedFlask(__name__)
 app.before_request(start_request_timer)
 app.after_request(log_response)
+register_metrics(app)
 app.url_map.converters["expense_id"] = ExpenseIDConverter
 try:
     init_db()
@@ -82,7 +84,7 @@ def migrate_expenses_command(legacy_currency):
 
 @app.before_request
 def require_currency_migration():
-    if app.config.get("CURRENCY_MIGRATION_PENDING") and request.endpoint not in {"static", "health"}:
+    if app.config.get("CURRENCY_MIGRATION_PENDING") and request.endpoint not in {"static", "health", "metrics"}:
         return render_template("index.html", migration_pending=True), 503
 
 

@@ -12,7 +12,7 @@ RUN python -m pip install --no-cache-dir -r requirements-runtime.txt gunicorn==2
     && useradd --uid 10001 --gid 10001 --no-create-home expense-tracker \
     && install -d -o 10001 -g 10001 -m 0750 /app/instance
 
-COPY app.py application_logging.py currencies.py database.py currencies.tsv ./
+COPY app.py application_logging.py application_metrics.py currencies.py database.py currencies.tsv ./
 COPY templates/ templates/
 COPY static/ static/
 

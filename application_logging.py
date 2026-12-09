@@ -87,7 +87,7 @@ def start_request_timer():
 
 def log_response(response):
     status = response.status_code
-    if request.endpoint in {"static", "health"} and status < 400:
+    if request.endpoint in {"static", "health", "metrics"} and status < 400:
         return response
 
     matched_expense = EXPENSE_PATH.fullmatch(request.path) if request.url_rule is None else None
