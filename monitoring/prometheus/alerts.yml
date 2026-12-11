@@ -1,0 +1,25 @@
+groups:
+  - name: expense-tracker
+    rules:
+      - alert: ApplicationDown
+        expr: max by (job) (up{job="expense-tracker"}) == 0 or absent(up{job="expense-tracker"})
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Expense Tracker scrape unavailable
+          description: Prometheus has had no successful Expense Tracker scrape for one minute.
+
+      - alert: HighServerErrorRate
+        expr: |
+          (
+            sum by (job) (rate(expense_tracker_http_requests_total{job="expense-tracker",status_code=~"5.."}[5m]))
+            / sum by (job) (rate(expense_tracker_http_requests_total{job="expense-tracker"}[5m]))
+          ) > 0.05
+          and sum by (job) (increase(expense_tracker_http_requests_total{job="expense-tracker"}[5m])) >= 20
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Expense Tracker server errors exceed 5%
+          description: HTTP 5xx exceeded 5% for two minutes with at least 20 estimated requests per five-minute window.

@@ -1,0 +1,1039 @@
+{
+  "uid": "expense-tracker-monitoring",
+  "title": "Expense Tracker — Application Monitoring",
+  "description": "ESOF401 Software Deployment & Maintenance\nAHMED ADNAN AL-ATHWARİ — 20232022097",
+  "tags": [
+    "expense-tracker",
+    "ESOF401"
+  ],
+  "editable": false,
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 3,
+  "refresh": "15s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "15s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Course and student",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**ESOF401 Software Deployment & Maintenance**  \nAHMED ADNAN AL-ATHWARİ · 20232022097"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Alert Rule Status",
+      "type": "stat",
+      "description": "Live rule state from Prometheus. Inactive requires a recent evaluation of this rule group. Open Prometheus Alerts for rule details.",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "2 * max(ALERTS{job=\"expense-tracker\",alertname=\"ApplicationDown\",alertstate=\"firing\"}) or max(ALERTS{job=\"expense-tracker\",alertname=\"ApplicationDown\",alertstate=\"pending\"}) or 0 * (max(prometheus_rule_group_last_evaluation_timestamp_seconds{job=\"prometheus\",rule_group=\"/etc/prometheus/alerts.yml;expense-tracker\"}) > time() - 45)",
+          "legendFormat": "ApplicationDown",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "2 * max(ALERTS{job=\"expense-tracker\",alertname=\"HighServerErrorRate\",alertstate=\"firing\"}) or max(ALERTS{job=\"expense-tracker\",alertname=\"HighServerErrorRate\",alertstate=\"pending\"}) or 0 * (max(prometheus_rule_group_last_evaluation_timestamp_seconds{job=\"prometheus\",rule_group=\"/etc/prometheus/alerts.yml;expense-tracker\"}) > time() - 45)",
+          "legendFormat": "HighServerErrorRate",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Unavailable",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              },
+              {
+                "value": 2,
+                "color": "red"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Inactive",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Pending",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "Firing",
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "links": [
+        {
+          "title": "Prometheus Alerts",
+          "url": "http://127.0.0.1:9090/alerts",
+          "targetBlank": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Application Availability",
+      "type": "stat",
+      "description": "UP indicates a successful Prometheus scrape. The separate /health endpoint checks application and SQLite readiness.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 8,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "up{job=\"expense-tracker\"}",
+          "legendFormat": "Availability",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Process Uptime",
+      "type": "stat",
+      "description": "Time since the Gunicorn worker began. Resets when the worker restarts.",
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "time() - process_start_time_seconds{job=\"expense-tracker\"}",
+          "legendFormat": "Uptime",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dtdurations",
+          "noValue": "No data",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Total HTTP Requests",
+      "type": "stat",
+      "description": "Included requests counted since the current worker started. Health, metrics and static requests are excluded.",
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "(sum(expense_tracker_http_requests_total{job=\"expense-tracker\"}) or 0 * max(process_start_time_seconds{job=\"expense-tracker\"})) and (max(up{job=\"expense-tracker\"}) == 1)",
+          "legendFormat": "Requests",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Client Error Rate",
+      "type": "stat",
+      "description": "HTTP 4xx share of included requests over five minutes. No recent traffic means the available counters reported no activity over five minutes. Data unavailable indicates a failed or missing scrape or insufficient metric samples.",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 6,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "(\n  ((100 * ((sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\",status_code=~\"4..\"}[5m])) or (0 * sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m])))) / (sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m])) > 0))) >= 0)\n  or (-1 + ((sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m])) == 0)))\n)\nand sum(expense_tracker_http_requests_total{job=\"expense-tracker\",status_code=~\"[1-5]..\"})\nand (max(up{job=\"expense-tracker\"}) == 1)\nor vector(-2)",
+          "legendFormat": "HTTP 4xx",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Data unavailable",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "value": 0.000001,
+                "color": "orange"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No recent traffic",
+                  "color": "#AEB6C2",
+                  "index": 0
+                },
+                "-2": {
+                  "text": "Data unavailable",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Server Error Rate",
+      "type": "stat",
+      "description": "HTTP 5xx share of included requests over five minutes. No recent traffic means the available counters reported no activity over five minutes. Data unavailable indicates a failed or missing scrape or insufficient metric samples.",
+      "gridPos": {
+        "x": 6,
+        "y": 7,
+        "w": 6,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "(\n  ((100 * ((sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\",status_code=~\"5..\"}[5m])) or (0 * sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m])))) / (sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m])) > 0))) >= 0)\n  or (-1 + ((sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m])) == 0)))\n)\nand sum(expense_tracker_http_requests_total{job=\"expense-tracker\",status_code=~\"[1-5]..\"})\nand (max(up{job=\"expense-tracker\"}) == 1)\nor vector(-2)",
+          "legendFormat": "HTTP 5xx",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "Data unavailable",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "value": 0.000001,
+                "color": "red"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No recent traffic",
+                  "color": "#AEB6C2",
+                  "index": 0
+                },
+                "-2": {
+                  "text": "Data unavailable",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Average Latency",
+      "type": "stat",
+      "description": "Mean observed request duration over five minutes, in milliseconds. No recent traffic means the available counters reported no activity over five minutes. Data unavailable indicates a failed or missing scrape or insufficient metric samples.",
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 6,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "(\n  ((1000 * (sum(rate(expense_tracker_http_request_duration_seconds_sum{job=\"expense-tracker\"}[5m])) / (sum(rate(expense_tracker_http_request_duration_seconds_count{job=\"expense-tracker\"}[5m])) > 0))) >= 0)\n  or (-1 + ((sum(rate(expense_tracker_http_request_duration_seconds_count{job=\"expense-tracker\"}[5m])) == 0) and (sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m])) == 0) and sum(expense_tracker_http_requests_total{job=\"expense-tracker\"}) and (sum(rate(expense_tracker_http_request_duration_seconds_sum{job=\"expense-tracker\"}[5m])) == 0)))\n)\nand sum(expense_tracker_http_request_duration_seconds_count{job=\"expense-tracker\"}) and sum(expense_tracker_http_request_duration_seconds_sum{job=\"expense-tracker\"})\nand (max(up{job=\"expense-tracker\"}) == 1)\nor vector(-2)",
+          "legendFormat": "Average",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "Data unavailable",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No recent traffic",
+                  "color": "#AEB6C2",
+                  "index": 0
+                },
+                "-2": {
+                  "text": "Data unavailable",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "P95 Latency",
+      "type": "stat",
+      "description": "Estimated 95th percentile from histogram buckets over five minutes, in milliseconds. No recent traffic means the available counters reported no activity over five minutes. Data unavailable indicates a failed or missing scrape or insufficient metric samples.",
+      "gridPos": {
+        "x": 18,
+        "y": 7,
+        "w": 6,
+        "h": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "(\n  ((1000 * histogram_quantile(0.95, sum by (le) (rate(expense_tracker_http_request_duration_seconds_bucket{job=\"expense-tracker\"}[5m]))) and (sum(rate(expense_tracker_http_request_duration_seconds_count{job=\"expense-tracker\"}[5m])) > 0)) >= 0)\n  or (-1 + ((sum(rate(expense_tracker_http_request_duration_seconds_count{job=\"expense-tracker\"}[5m])) == 0) and (sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m])) == 0) and sum(expense_tracker_http_requests_total{job=\"expense-tracker\"}) and (sum(rate(expense_tracker_http_request_duration_seconds_bucket{job=\"expense-tracker\",le=\"+Inf\"}[5m])) == 0)))\n)\nand sum(expense_tracker_http_request_duration_seconds_count{job=\"expense-tracker\"}) and sum(expense_tracker_http_request_duration_seconds_bucket{job=\"expense-tracker\",le=\"+Inf\"})\nand (max(up{job=\"expense-tracker\"}) == 1)\nor vector(-2)",
+          "legendFormat": "P95",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "Data unavailable",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No recent traffic",
+                  "color": "#AEB6C2",
+                  "index": 0
+                },
+                "-2": {
+                  "text": "Data unavailable",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "HTTP Request Rate",
+      "type": "timeseries",
+      "description": "Completed included requests per second using a rolling five-minute window.",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 14,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "sum(rate(expense_tracker_http_requests_total{job=\"expense-tracker\"}[5m]))",
+          "legendFormat": "Requests/s",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "No data",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "HTTP Status Distribution",
+      "type": "bargauge",
+      "description": "Estimated counts per status code over the selected dashboard time range using counter increases. Status codes appear after Prometheus samples the series.",
+      "gridPos": {
+        "x": 14,
+        "y": 10,
+        "w": 10,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "sum by (status_code) (increase(expense_tracker_http_requests_total{job=\"expense-tracker\"}[$__range]))",
+          "legendFormat": "{{status_code}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^2\\d\\d$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^3\\d\\d$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^4\\d\\d$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^5\\d\\d$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Response Time History",
+      "type": "timeseries",
+      "description": "Mean and estimated 95th percentile over rolling five-minute windows.",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "1000 * (sum(rate(expense_tracker_http_request_duration_seconds_sum{job=\"expense-tracker\"}[5m])) / (sum(rate(expense_tracker_http_request_duration_seconds_count{job=\"expense-tracker\"}[5m])) > 0))",
+          "legendFormat": "Average",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(expense_tracker_http_request_duration_seconds_bucket{job=\"expense-tracker\"}[5m]))) and (sum(rate(expense_tracker_http_request_duration_seconds_count{job=\"expense-tracker\"}[5m])) > 0)",
+          "legendFormat": "P95",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "No data",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "P95"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Process CPU Usage",
+      "type": "timeseries",
+      "description": "Gunicorn worker CPU usage as a percentage of one logical core. A worker using multiple cores can exceed 100%.",
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "100 * rate(process_cpu_seconds_total{job=\"expense-tracker\"}[5m])",
+          "legendFormat": "Worker CPU",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "No data",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Process Resident Memory",
+      "type": "timeseries",
+      "description": "Resident memory of the Gunicorn worker. This measurement excludes other container processes.",
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "expense-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "expense-prometheus"
+          },
+          "expr": "process_resident_memory_bytes{job=\"expense-tracker\"}",
+          "legendFormat": "Worker RSS",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "No data",
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+tests:
+  - name: Continuous scrape failure and recovery
+    interval: 15s
+    input_series:
+      - series: 'up{job="expense-tracker",instance="app:5000"}'
+        values: '1 0 0 0 0 0 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ApplicationDown
+        exp_alerts: []
+      - eval_time: 1m15s
+        alertname: ApplicationDown
+        exp_alerts:
+          - exp_labels: {job: expense-tracker, severity: critical}
+            exp_annotations:
+              summary: Expense Tracker scrape unavailable
+              description: Prometheus has had no successful Expense Tracker scrape for one minute.
+      - eval_time: 1m30s
+        alertname: ApplicationDown
+        exp_alerts: []
+  - name: Missing target counts as unavailable
+    interval: 15s
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ApplicationDown
+        exp_alerts:
+          - exp_labels: {job: expense-tracker, severity: critical}
+            exp_annotations:
+              summary: Expense Tracker scrape unavailable
+              description: Prometheus has had no successful Expense Tracker scrape for one minute.
+  - name: Sustained server errors with enough traffic
+    interval: 15s
+    input_series:
+      - series: 'expense_tracker_http_requests_total{job="expense-tracker",status_code="200"}'
+        values: '0+9x44'
+      - series: 'expense_tracker_http_requests_total{job="expense-tracker",status_code="500"}'
+        values: '0+1x16 16+0x28'
+    alert_rule_test:
+      - eval_time: 1m45s
+        alertname: HighServerErrorRate
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: HighServerErrorRate
+        exp_alerts:
+          - exp_labels: {job: expense-tracker, severity: warning}
+            exp_annotations:
+              summary: Expense Tracker server errors exceed 5%
+              description: HTTP 5xx exceeded 5% for two minutes with at least 20 estimated requests per five-minute window.
+      - eval_time: 9m
+        alertname: HighServerErrorRate
+        exp_alerts: []
+  - name: A single error with low traffic stays inactive
+    interval: 15s
+    input_series:
+      - series: 'expense_tracker_http_requests_total{job="expense-tracker",status_code="500"}'
+        values: '0 1+0x24'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HighServerErrorRate
+        exp_alerts: []
+  - name: Client errors without server errors stay inactive
+    interval: 15s
+    input_series:
+      - series: 'expense_tracker_http_requests_total{job="expense-tracker",status_code="400"}'
+        values: '0+10x20'
+      - series: 'expense_tracker_http_requests_total{job="expense-tracker",status_code="500"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HighServerErrorRate
+        exp_alerts: []
+
+  - name: Idle traffic stays inactive
+    interval: 15s
+    input_series:
+      - series: 'expense_tracker_http_requests_total{job="expense-tracker",status_code="200"}'
+        values: '5+0x24'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HighServerErrorRate
+        exp_alerts: []

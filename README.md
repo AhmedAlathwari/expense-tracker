@@ -115,8 +115,8 @@ Use Docker Desktop with Linux containers or Docker Engine with the Docker Compos
 If the standalone Expense Tracker container still uses port 5001, stop it with `docker stop expense-tracker-local` before starting Compose.
 
 ```text
-docker compose config
-docker compose up -d --build
+docker compose config --quiet
+docker compose up -d --build app
 docker compose ps
 docker compose logs app
 ```
@@ -126,11 +126,11 @@ Open [Expense Tracker](http://127.0.0.1:5001/) or check [application health](htt
 ```text
 docker compose restart app
 docker compose stop
-docker compose up -d
+docker compose up -d app
 docker compose down
 ```
 
-`docker compose stop` stops the service and keeps its container. `docker compose down` removes the project container and default network while retaining the named volume. Compose mounts `expense-tracker_sqlite-data` at `/app/instance`. SQLite initializes its database there on first startup. The same data survives service restarts, container recreation, and a normal `down` followed by `up`.
+`docker compose stop` stops the service and keeps its container. `docker compose down` removes the project containers and default network while retaining named volumes. Compose mounts `expense-tracker_sqlite-data` at `/app/instance`. SQLite initializes its database there on first startup. The same data survives service restarts, container recreation, and a normal `down` followed by `up`.
 
 **Data loss warning:** `docker compose down -v` deletes the project's named volume and can permanently delete all expenses and enabled currencies. Use `docker compose stop` or `docker compose down` to keep the data.
 
@@ -140,7 +140,7 @@ docker compose down
 
 GitHub Actions runs the CI workflow for pushes to `main`, pull requests targeting `main`, and manual runs. It checks and packages each change on Ubuntu in three sequential jobs:
 
-1. **Build** installs the Python dependencies, runs `pip check`, validates source syntax and required files, and checks the Compose configuration.
+1. **Build** installs the Python dependencies, runs `pip check`, and validates source syntax, required files, Compose, Prometheus rules, and dashboard JSON.
 2. **Test** runs after Build passes. Pytest uses temporary SQLite databases and produces a JUnit XML report, which is uploaded even if completed tests fail.
 3. **Package** runs after Test passes. It builds the Dockerfile's runtime target, verifies the container and HTTP endpoints, and uploads the compressed image tagged with the workflow commit.
 
@@ -173,40 +173,120 @@ curl.exe -sS -o NUL -w "%{http_code}`n" -X POST http://127.0.0.1:5001/expenses
 curl.exe -sS http://127.0.0.1:5001/metrics
 ```
 
-Prometheus and Grafana are planned for Task 20. Prometheus will generate `up` when scraping this endpoint. A successful scrape means Prometheus reached and parsed the endpoint. The separate `/health` route checks application and SQLite readiness, so a successful scrape can coexist with an unhealthy database.
+## Monitoring
+
+Use monitoring to see whether the application is reachable, how much traffic it serves, and whether errors or response times change. Prometheus scrapes and stores metrics and evaluates alert rules. Grafana queries Prometheus and renders a version-controlled dashboard.
+
+| Service | Inside the Compose network | Open on this computer |
+| --- | --- | --- |
+| Expense Tracker | `http://app:5000` | [Application](http://127.0.0.1:5001/), [health](http://127.0.0.1:5001/health), [metrics](http://127.0.0.1:5001/metrics) |
+| Prometheus 3.13.7 LTS | `http://prometheus:9090` | [Prometheus](http://127.0.0.1:9090/), [targets](http://127.0.0.1:9090/targets), [alerts](http://127.0.0.1:9090/alerts) |
+| Grafana OSS 13.4.0 | `http://grafana:3000` | [Grafana](http://127.0.0.1:3000/), [application monitoring dashboard](http://127.0.0.1:3000/d/expense-tracker-monitoring/expense-tracker-e28094-application-monitoring) |
+
+The default Compose network resolves service names. Prometheus requests `http://app:5000/metrics` every 15 seconds with a five-second timeout. It evaluates rules every 15 seconds and scrapes its own metrics to report rule-evaluation freshness in Grafana. Grafana uses the internally reachable Prometheus URL. All host ports bind to IPv4 loopback. The official images use pinned tags. [Prometheus release](https://github.com/prometheus/prometheus/releases/tag/v3.13.7) · [Grafana OSS Docker release](https://grafana.com/grafana/download/13.4.0?edition=oss&platform=docker)
+
+### Start monitoring
+
+Before the first full stack start, make sure ports 3000 and 9090 are free. Save a strong, unique password as a single line of plain UTF-8 in `instance/grafana-admin-password.txt`. The following PowerShell commands prompt for it without echoing it or putting it in shell history. Run them from the project root and keep the file readable by the local Docker runtime.
+
+```powershell
+[void][IO.Directory]::CreateDirectory((Join-Path (Get-Location) 'instance'))
+$grafanaPassword = Read-Host 'Grafana admin password' -AsSecureString
+[IO.File]::WriteAllText(
+    (Join-Path (Get-Location) 'instance/grafana-admin-password.txt'),
+    [Net.NetworkCredential]::new('', $grafanaPassword).Password
+)
+Remove-Variable grafanaPassword
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+```
+
+Sign in to Grafana as `admin` using that password. Grafana reads the file through a Compose secret at initial database creation. Change the password in Grafana for an existing database. Editing the bootstrap file alone leaves the existing password in effect. Anonymous access and public sign-up are disabled. The `instance/` directory is ignored by Git and excluded from the Docker build context.
+
+Grafana loads its Prometheus data source (UID `expense-prometheus`) and dashboard JSON from read-only provisioning directories in `monitoring/grafana/`. Open the dashboard link in the table after signing in. The dashboard uses a dark theme, a 15-minute window, and a 15-second refresh. Edit the JSON in the repository to update the provisioned dashboard.
+
+### Dashboard panels
+
+| Panel | Interpretation |
+| --- | --- |
+| Application Availability | `up` is 1 after a successful Prometheus scrape and 0 after a failed scrape. An absent series shows unknown. Check `/health` separately for SQLite readiness. |
+| Process Uptime | Time since the current Gunicorn worker started. A restart resets it. |
+| Total HTTP Requests | Cumulative count since the current worker started. Health, metrics, and static requests are excluded. |
+| HTTP Request Rate | Requests per second over a rolling five-minute window. |
+| Client Error Rate and Server Error Rate | Separate percentages for HTTP 4xx and 5xx over five minutes. A window with zero traffic has no percentage. |
+| HTTP Status Distribution | Estimated request counts grouped by actual HTTP status over the selected dashboard time range. Green is 2xx, blue is 3xx, amber is 4xx, and red is 5xx. |
+| Average Latency, P95 Latency and Response Time History | Average and estimated 95th percentile over five minutes in milliseconds. Histogram interpolation estimates P95. Windows with no observations have no latency measurement. |
+| Process CPU Usage | Worker CPU as a percentage of one logical core. A multithreaded worker can exceed 100%. |
+| Process Resident Memory | Worker resident memory displayed in binary byte units. Both process panels describe the worker. Container and Windows host usage require different metrics. |
+| Alert Rule Status | Pending and firing states come from `ALERTS`. A fresh rule-group evaluation is required to display inactive. Missing monitoring data leaves the state unavailable. |
+
+Prometheus' `rate()` and `increase()` account for sampled counter resets. `rate()` estimates per-second changes. `increase()` estimates changes over the selected period and may return fractional results from extrapolation. A new label series needs multiple scrapes before its rate can be calculated.
 
 ### PromQL examples
 
-These examples are for a future Prometheus server. The process queries operate per scraped instance. In a shared Prometheus, scope the selectors to the Expense Tracker scrape job. Display missing series as no data where that distinction matters. The latency queries omit results with no observations, and the percentage query omits results with no requests.
-
 ```promql
-# Total completed requests in the current process
-sum(expense_tracker_http_requests_total) or vector(0)
+# Application Availability
+up{job="expense-tracker"}
 
-# Requests per second over five minutes
-sum(rate(expense_tracker_http_requests_total[5m])) or vector(0)
+# Server Error Rate
+100 * ((sum(rate(expense_tracker_http_requests_total{job="expense-tracker",status_code=~"5.."}[5m])) or (0 * sum(rate(expense_tracker_http_requests_total{job="expense-tracker"}[5m])))) / (sum(rate(expense_tracker_http_requests_total{job="expense-tracker"}[5m])) > 0))
 
-# Average response time in seconds
-sum(rate(expense_tracker_http_request_duration_seconds_sum[5m]))
-  / (sum(rate(expense_tracker_http_request_duration_seconds_count[5m])) > 0)
+# HTTP Request Rate
+sum(rate(expense_tracker_http_requests_total{job="expense-tracker"}[5m]))
 
-# 95th-percentile response time in seconds
-histogram_quantile(0.95, sum by (le) (rate(expense_tracker_http_request_duration_seconds_bucket[5m])))
-  and (sum(rate(expense_tracker_http_request_duration_seconds_count[5m])) > 0)
+# HTTP Status Distribution
+sum by (status_code) (increase(expense_tracker_http_requests_total{job="expense-tracker"}[$__range]))
 
-# 4xx and 5xx requests per second
-sum(rate(expense_tracker_http_requests_total{status_code=~"4.."}[5m])) or vector(0)
-sum(rate(expense_tracker_http_requests_total{status_code=~"5.."}[5m])) or vector(0)
-
-# Server error percentage
-100 * (sum(rate(expense_tracker_http_requests_total{status_code=~"5.."}[5m])) or vector(0))
-  / (sum(rate(expense_tracker_http_requests_total[5m])) > 0)
-
-# HTTP status distribution as requests per second
-sum by (status_code) (rate(expense_tracker_http_requests_total[5m]))
-
-# Worker uptime in seconds, CPU cores, and resident memory in bytes
-time() - process_start_time_seconds
-rate(process_cpu_seconds_total[5m])
-process_resident_memory_bytes
+# Average Response Time
+1000 * (sum(rate(expense_tracker_http_request_duration_seconds_sum{job="expense-tracker"}[5m])) / (sum(rate(expense_tracker_http_request_duration_seconds_count{job="expense-tracker"}[5m])) > 0))
 ```
+
+`$__range` is Grafana's selected duration. Substitute `15m` when running the status distribution query in the Prometheus UI.
+
+### Demonstration traffic
+
+Seed the monitored series once, wait at least 15 seconds, then repeat these requests and wait for another scrape. They leave expense records unchanged.
+
+```powershell
+curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/
+curl.exe -sS -o NUL -w "%{http_code}`n" -X POST http://127.0.0.1:5001/expenses
+curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/task20-demo-not-found
+curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/expenses
+```
+
+Expected responses are 200, 400, 404, and 405, respectively. To demonstrate a 303, run the current application image with a disposable in-memory database and no published port:
+
+```powershell
+docker run --detach --rm --name expense-tracker-monitoring-demo --tmpfs /app/instance:rw,uid=10001,gid=10001,mode=0700 expense-tracker:compose
+# Wait for this disposable container to report healthy in docker ps.
+docker exec expense-tracker-monitoring-demo python -c "import http.client; c=http.client.HTTPConnection('127.0.0.1',5000,timeout=5); c.request('POST','/currencies','currency_code=USD',{'Content-Type':'application/x-www-form-urlencoded'}); print(c.getresponse().status)"
+docker exec expense-tracker-monitoring-demo python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:5000/metrics').read().decode())" | Select-String 'status_code="303"'
+docker stop expense-tracker-monitoring-demo
+```
+
+The main stack continues to scrape its own application. Use the disposable container's metric output to confirm the 303 counter.
+
+### Alerts and availability verification
+
+| Rule | Condition | Severity |
+| --- | --- | --- |
+| `ApplicationDown` | No successful Expense Tracker scrape for one minute, including an absent target series. | Critical |
+| `HighServerErrorRate` | More than 5% 5xx responses for two minutes with at least 20 estimated requests in the rolling five-minute window. The traffic floor prevents a single request in a low-volume window from triggering the alert. | Warning |
+
+Rules evaluate local alert state. There is no Alertmanager or external notification delivery. Use the Prometheus Alerts page to inspect the rule states. For a controlled local availability test, confirm the project, the `app` service and its SQLite mount first. Stop only `app` with `docker compose stop app`. Wait for ApplicationDown to go from inactive to pending to firing. Run `docker compose start app` and confirm that `/health` reports a connected database, the target is UP, and the alert returns to inactive.
+
+Check the configuration and run the deterministic **synthetic** alert-rule tests with the pinned image:
+
+```text
+docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml
+docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus test rules /etc/prometheus/alerts.test.yml
+```
+
+### Persistence and service lifecycle
+
+Prometheus stores samples in `expense-tracker_prometheus-data`. It retains blocks for up to seven days with a 512 MB retention target. The write-ahead log and in-memory head files can add disk usage. Grafana keeps users and settings in `expense-tracker_grafana-data`. Expense Tracker continues to use `expense-tracker_sqlite-data`.
+
+Use `docker compose restart prometheus grafana` to restart monitoring without interrupting the application. Use `docker compose stop prometheus grafana` and `docker compose start prometheus grafana` to pause and resume monitoring. Standard restarts preserve all three volumes. Stop or remove containers without deleting their volumes to keep the data.
+
+Centralized logging with Alloy and Loki is planned for Task 21.

@@ -48,6 +48,17 @@ jobs:
           python -m compileall -q *.py tests
           docker compose config --quiet
 
+      - name: Validate monitoring configuration
+        run: |
+          prometheus_image=$(docker compose config --format json | python -c 'import json, sys; print(json.load(sys.stdin)["services"]["prometheus"]["image"])')
+          docker run --rm --network none --entrypoint /bin/promtool \
+            -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" "$prometheus_image" \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm --network none --entrypoint /bin/promtool \
+            -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" "$prometheus_image" \
+            test rules /etc/prometheus/alerts.test.yml
+          python -m json.tool monitoring/grafana/dashboards/expense-tracker.json > /dev/null
+
   test:
     name: Test
     needs: build
