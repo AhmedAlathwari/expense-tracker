@@ -1,371 +1,454 @@
 # Expense Tracker
 
-A university project for tracking personal and family expenses. This phase sets up the project structure and Python environment.
+<img src="static/images/expense-tracker-logo.png" alt="Expense Tracker logo" width="96">
 
-## Windows setup
+[![Expense Tracker CI](https://github.com/AhmedAlathwari/expense-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AhmedAlathwari/expense-tracker/actions/workflows/ci.yml)
 
-Use Python 3.10 or newer. Run these commands in PowerShell from the project folder.
+Expense Tracker is a local web application for recording personal or household expenses in multiple currencies. It stores records in SQLite and includes a Docker Compose stack for application metrics, alerts, and structured logs. The project was developed for ESOF401 Software Deployment & Maintenance.
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip check
+[Quick start](#installation-and-quick-start) · [Usage](#application-usage) · [Routes](#application-routes) · [Docker](#docker-deployment) · [Tests](#automated-testing) · [CI/CD](#cicd-pipeline) · [Monitoring](#prometheus-and-grafana-monitoring) · [Logs](#centralized-logging-with-alloy-and-loki) · [Troubleshooting](#troubleshooting)
+
+## Features
+
+- Add, edit, and delete expenses with a title, amount, category, date, and currency.
+- Enable supported currencies and remove currencies that have no associated expenses. The currency catalog is available offline.
+- Filter expenses by currency and see separate monetary totals and expense counts for each currency. The distribution chart shows counts and shares of expenses.
+- Store and sum amounts as integer minor units to preserve currency precision. Totals across different currencies stay separate.
+- Use the responsive desktop or mobile interface. A browser cookie remembers the currency used in the last successful expense creation for up to 180 days.
+- Persist records in SQLite, validate input on the server, and expose structured JSON logs, application health, and Prometheus metrics.
+
+## Technology stack
+
+| Technology | Version | Role |
+| --- | --- | --- |
+| Python | `3.14.3` pinned in Docker and CI | Application runtime |
+| Flask | `3.1.3` pinned | HTTP routes and Jinja templates |
+| SQLite | `3.46.1` observed in the Linux runtime, `3.50.4` in the verified Windows Python environment | Embedded database via Python's `sqlite3` module |
+| HTML, CSS, vanilla JavaScript | Browser standards | Responsive interface, currency picker, and expense dashboard |
+| Pytest | `9.2.0` pinned | Automated application tests |
+| Gunicorn | `27.0.1` pinned in the Dockerfile | Linux application server |
+| prometheus-client | `0.26.0` pinned | HTTP and worker process metrics |
+| Docker Engine and Docker Compose | `29.10.1` and `v5.8.1` observed locally | Container build and local orchestration |
+| GitHub Actions | `ubuntu-24.04` runners, action revisions pinned in the workflow | Continuous integration and image packaging |
+| Prometheus | `v3.13.7` pinned | Metric collection, storage, and rule evaluation |
+| Grafana OSS | `13.4.0` pinned | Monitoring, log dashboards, and Explore |
+| Grafana Alloy | `v1.22.1` pinned | Structured log collection and forwarding |
+| Grafana Loki | `3.7.11` pinned | Local log storage and querying |
+
+The observed SQLite and Docker versions describe the verified environment. SQLite ships with the Python distribution or its system libraries.
+
+## System architecture
+
+```mermaid
+flowchart TB
+    Browser["Browser"]
+    Engine["Docker Engine Fluentd driver"]
+    subgraph Default["Compose default network"]
+        App["Expense Tracker · app:5000"]
+        Prometheus["Prometheus · prometheus:9090"]
+        Grafana["Grafana · Monitoring and Logs dashboards"]
+        Alloy["Alloy"]
+        Loki["Loki · loki:3100"]
+    end
+    subgraph Ingress["Internal log-ingress network"]
+        Listener["Alloy Fluent Forward listener · 172.30.249.2:24224"]
+    end
+    SQLite[("sqlite-data")]
+    Metrics[("prometheus-data")]
+    Dashboards[("grafana-data")]
+    LogData[("loki-data")]
+    LogWAL[("alloy-data")]
+
+    Browser -->|"HTTP on localhost:5001"| App
+    Browser -->|"HTTP on localhost:3000"| Grafana
+    App -->|"read and write"| SQLite
+    Prometheus -->|"pull GET /metrics"| App
+    Prometheus -->|"store metrics"| Metrics
+    Grafana -->|"query metrics"| Prometheus
+    Grafana -->|"save local Grafana state"| Dashboards
+    App -->|"JSON stdout"| Engine
+    Engine -->|"Fluent Forward"| Listener
+    Listener --> Alloy
+    Alloy -->|"push logs"| Loki
+    Alloy -->|"write-ahead log"| LogWAL
+    Loki -->|"store logs and TSDB index"| LogData
+    Grafana -->|"query logs"| Loki
 ```
 
-## Expense editing
+The browser loads Flask pages backed by SQLite. Prometheus pulls metrics from Flask, and Grafana queries Prometheus for the monitoring dashboard. For logs, Docker forwards the app's JSON stdout to the internal Alloy listener. Alloy also joins the default Compose network to push logs to Loki, which Grafana queries for the logging dashboard.
 
-- `GET /expenses/<expense_id>/edit` opens the prefilled form. Cancel returns to the homepage without saving.
-- `POST /expenses/<expense_id>/edit` validates and saves changes. Successful edits redirect to the homepage. Invalid fields return HTTP 400 and missing expenses return HTTP 404.
+## Project structure
 
-## Currencies
+```text
+.
+├── app.py
+├── database.py
+├── currencies.py
+├── currencies.tsv
+├── application_logging.py
+├── application_metrics.py
+├── templates/
+│   ├── index.html
+│   ├── _expense_distribution.html
+│   └── _expense_groups.html
+├── static/
+│   ├── style.css
+│   ├── currencies.js
+│   ├── dashboard.js
+│   └── images/
+│       ├── expense-tracker-logo.png
+│       └── favicon.png
+├── tests/
+│   ├── conftest.py
+│   ├── test_currencies.py
+│   ├── test_expenses.py
+│   ├── test_health_and_logging.py
+│   └── test_metrics.py
+├── monitoring/
+│   ├── alloy/config.alloy
+│   ├── loki/loki.yml
+│   ├── prometheus/
+│   │   ├── prometheus.yml
+│   │   ├── alerts.yml
+│   │   └── alerts.test.yml
+│   └── grafana/
+│       ├── dashboards/
+│       │   ├── expense-tracker.json
+│       │   └── expense-tracker-logs.json
+│       └── provisioning/
+│           ├── dashboards/dashboards.yml
+│           └── datasources/
+│               ├── prometheus.yml
+│               └── loki.yml
+├── .github/workflows/ci.yml
+├── Dockerfile
+├── compose.yaml
+├── .dockerignore
+├── .gitignore
+├── requirements-runtime.txt
+├── requirements.txt
+└── README.md
+```
 
-Use **Add Currency** to enable a currency. The offline selector lists current monetary codes from [SIX ISO 4217 List One (2026-09-17)](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml), excluding fund, precious-metal, testing, and no-currency codes. `currencies.tsv` contains the English names and minor-unit counts.
+`app.py` defines routes, validation, and dashboard data. `database.py` manages SQLite queries, health checks, and schema migration. `currencies.py` loads the catalog and handles exact minor-unit conversion. The two observability modules define structured logging and Prometheus metrics. Templates and static assets render the UI. Tests exercise routes and instrumentation with temporary data. The Docker and workflow files define the build and validation steps, and `monitoring/` holds service configuration and dashboard provisioning. The ignored `instance/` directory is used for local runtime data and the Grafana bootstrap secret.
 
-- `POST /currencies` enables a supported code. Repeating the request keeps a single enabled currency.
-- `POST /currencies/<code>/remove` removes an unused currency. A currency referenced by expenses returns HTTP 409.
-- Adding or editing an expense requires an enabled currency. Amounts use integer minor units for storage and totals. The original `amount` column remains for compatibility and is excluded from calculations.
+## Prerequisites
 
-## Migrate an existing database
+- Git and a browser.
+- Docker Desktop using Linux containers, or Docker Engine with the Compose plugin, for the full stack. The initial build needs access to the configured container registries and Python package index.
+- Free loopback ports `5001`, `9090`, and `3000`, and an available Docker subnet `172.30.249.0/29` for log ingress.
+- Python `3.14.3` for matching local development and Windows tests. Docker provides Python when running the stack or Linux test image.
 
-Stop the existing application and confirm that all legacy expenses are in the same currency. From PowerShell, run the following with the confirmed ISO code in place of `CODE`:
+## Installation and quick start
+
+### Clone and prepare the Grafana secret
+
+```sh
+git clone https://github.com/AhmedAlathwari/expense-tracker.git
+cd expense-tracker
+```
+
+Create your own strong, unique Grafana password. Use one of the following methods from the repository root. Both prompt without echoing the password and keep an existing secret file in place.
+
+**Windows PowerShell**
+
+```powershell
+if (-not (Test-Path -LiteralPath instance/grafana-admin-password.txt)) {
+    New-Item -ItemType Directory -Force instance | Out-Null
+    $grafanaPassword = Read-Host 'New Grafana administrator password' -AsSecureString
+    if ($grafanaPassword.Length -eq 0) { throw 'Enter a nonempty password.' }
+    $secretPath = Join-Path (Get-Location) 'instance/grafana-admin-password.txt'
+    [IO.File]::WriteAllText($secretPath, [Net.NetworkCredential]::new('', $grafanaPassword).Password)
+    Remove-Variable grafanaPassword, secretPath
+}
+```
+
+**Linux or macOS with Bash**
+
+```bash
+if [ ! -f instance/grafana-admin-password.txt ]; then
+    mkdir -p instance
+    chmod 700 instance
+    IFS= read -r -s -p 'New Grafana administrator password: ' grafana_password
+    printf '\n'
+    if [ -n "$grafana_password" ]; then
+        (umask 077; printf '%s' "$grafana_password" > instance/grafana-admin-password.txt)
+        chmod 644 instance/grafana-admin-password.txt
+    else
+        printf '%s\n' 'Enter a nonempty password before starting Grafana.' >&2
+    fi
+    unset grafana_password
+fi
+```
+
+On POSIX systems, the owner-only `instance/` directory protects the file on the host while the file mode lets the Grafana container user read the Compose secret mount. Grafana initializes the `admin` account from the file when it creates its database. The persistent Grafana volume holds the current password after initialization. For an existing volume, changing the bootstrap file alone leaves the current login password in effect.
+
+### Start and check the stack
+
+```sh
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+docker compose exec -T grafana wget -q -O - http://alloy:12345/-/ready
+docker compose exec -T grafana wget -q -O - http://loki:3100/ready
+```
+
+Allow time for startup, then retry the readiness probes if needed. Check that `app`, `prometheus`, `grafana`, and `alloy` are healthy in Compose and that Loki returns `ready` from its internal endpoint.
+
+| Open | Local URL |
+| --- | --- |
+| Expense Tracker | [Application](http://127.0.0.1:5001/) |
+| Health and metrics | [Health](http://127.0.0.1:5001/health) · [Metrics](http://127.0.0.1:5001/metrics) |
+| Prometheus | [Prometheus](http://127.0.0.1:9090/) · [Targets](http://127.0.0.1:9090/targets) · [Alerts](http://127.0.0.1:9090/alerts) |
+| Grafana and dashboards | [Grafana](http://127.0.0.1:3000/) · [Application Monitoring](http://127.0.0.1:3000/d/expense-tracker-monitoring/expense-tracker-e28094-application-monitoring) · [Application Logs](http://127.0.0.1:3000/d/expense-tracker-logs/expense-tracker-e28094-application-logs) |
+
+Sign in to Grafana as `admin` with the password you chose. Use `docker compose stop` to pause the stack, `docker compose start` to resume it, or `docker compose restart` to restart its existing containers. A plain `docker compose down` removes the project's containers and networks and keeps its named volumes. **Avoid `docker compose down -v` for normal shutdown. It deletes the project's named volumes, including its SQLite data.**
+
+### Run Flask locally for development
+
+These commands start only the standalone Flask application. It listens at [port 5000 on loopback](http://127.0.0.1:5000/) and uses the local `instance/expenses.db`. Install `requirements.txt` if you also want the test tools.
+
+**Windows PowerShell**
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-runtime.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -B app.py
+```
+
+**POSIX shell**
+
+```sh
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements-runtime.txt
+.venv/bin/python -m pip check
+.venv/bin/python -B app.py
+```
+
+## Application usage
+
+1. Open Expense Tracker and choose **Add Currency**. Search by ISO code or name and enable the currency you need. A new database starts with no enabled currencies.
+2. Enter a title, positive amount, enabled currency, category, and date. The server validates currency precision and the `YYYY-MM-DD` date format.
+3. Use **Edit** to update an expense or **Delete** to remove it. The currency picker can remove an enabled currency after all expenses using it are removed or changed to another enabled currency.
+4. Select a currency card, chart segment, or expense-list filter to see that currency's records. Select **All currencies** to clear the filter.
+5. Read the currency cards for amounts and record counts. The donut chart shows each currency's share of expense **counts**, while the monetary totals remain separate.
+
+The offline catalog comes from [SIX ISO 4217 List One](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml). The checked-in snapshot dated 2026-09-17 excludes fund, precious-metal, testing, and no-currency codes. A successful add remembers the currency for the next add form. Editing starts with the record's own currency.
+
+### Migrate a legacy database
+
+Only an older database with expenses saved before multi-currency support needs this step. Stop other writers, back up the database, and confirm all legacy records use the same currency. Substitute the confirmed ISO code for `CODE`. Run the command in the environment that owns the database.
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app migrate-expenses --legacy-currency CODE
 ```
 
-The migration adds columns and an enabled-currency table in one SQLite transaction. It preserves expense IDs and existing values. It stops if a legacy amount cannot be represented in the chosen currency without rounding. Running it again leaves migrated expenses unchanged. A new database starts with no enabled currencies.
+On POSIX use `.venv/bin/python`. The migration runs in a SQLite transaction, preserves expense IDs, and rejects an amount that would require rounding. Rerunning a completed migration leaves records unchanged. Restart the application after migrating.
 
-## Dashboard
+## Application routes
 
-- Selecting a currency in the overview, chart, or expense filter opens `/?currency=CODE#expenses`. All currencies returns to the unfiltered list.
-- The donut uses the number of expenses in each currency. Monetary totals stay separate.
-- A browser cookie remembers the currency of the last successful add for up to 180 days. Editing uses the record's current currency, and removing a currency clears that preference if it was selected.
-- The header uses the supplied logo, trimmed and resized as a transparent PNG. The original image is preserved.
+There are eight explicit Flask route patterns, including six user-facing patterns and two operational endpoints. Flask also adds its built-in static-file route. The table shows the methods declared in the application, plus the static asset method.
 
-## Application logs
+| Method | Route | Purpose | Usual responses |
+| --- | --- | --- | --- |
+| `GET` | `/` | Dashboard and expenses, with optional `?currency=CODE` | `200` |
+| `POST` | `/currencies` | Enable a supported currency | `303` redirect, `400` invalid code |
+| `POST` | `/currencies/<code>/remove` | Remove an unused enabled currency | `303` redirect, `404` unknown or not enabled, `409` in use |
+| `POST` | `/expenses` | Add an expense | `303` redirect, `400` validation error |
+| `GET` | `/expenses/<expense_id>/edit` | Load the prefilled edit form | `200`, `404` unknown or invalid ID |
+| `POST` | `/expenses/<expense_id>/edit` | Update an expense | `303` redirect, `400` validation error, `404` unknown or invalid ID |
+| `POST` | `/expenses/<expense_id>/delete` | Delete an expense | `303` redirect, `404` unknown or invalid ID |
+| `GET` | `/health` | Probe application and SQLite readiness | `200` ready, `503` unavailable or migration pending |
+| `GET` | `/metrics` | Export metrics in Prometheus format | `200` |
+| `GET` | `/static/<path:filename>` | Serve static assets through Flask | `200`, `404` missing asset |
 
-Run the local application with `.\.venv\Scripts\python.exe -B app.py`. It writes one JSON object per line to standard output. Request records use normalized route patterns and include the response status and processing time. Successful static asset requests are omitted. Each logged request emits one record, using an operation-specific event when available.
+Unsupported methods return `405`. A pending legacy migration returns `503` for application routes. Successful writes redirect with `303 See Other`.
 
-Successful operations are `INFO`, rejected requests are `WARNING`, and server failures are `ERROR`. Exception logs include the type and an application source location when available. Submitted values, financial amounts, cookies, raw URLs, and exception messages are excluded.
+## Docker deployment
 
-## Health endpoint
+The [Dockerfile](Dockerfile) uses `python:3.14.3-slim-trixie`. The **base** stage installs runtime dependencies and Gunicorn and copies the application. The **test** stage adds the test requirements and suite. The **runtime** stage runs Gunicorn as UID and GID `10001` on container port `5000` with one worker and four threads. It checks `/health` every 15 seconds. The [.dockerignore](.dockerignore) allowlist keeps the build context limited to the files needed by those stages.
 
-`GET /health` probes SQLite and the required tables using a read-only connection. It returns JSON with HTTP 200 when ready or HTTP 503 when the database is unavailable or needs migration.
+| Compose service | Role | Data volume | Published port |
+| --- | --- | --- | --- |
+| `app` | Flask via Gunicorn | `expense-tracker_sqlite-data` at `/app/instance` | `127.0.0.1:5001` |
+| `prometheus` | Scrape metrics and evaluate alerts | `expense-tracker_prometheus-data` | `127.0.0.1:9090` |
+| `grafana` | Dashboards, Explore, and local login | `expense-tracker_grafana-data` | `127.0.0.1:3000` |
+| `alloy` | Receive, filter, and forward logs | `expense-tracker_alloy-data` | None |
+| `loki` | Store and query logs | `expense-tracker_loki-data` | None |
 
-- HTTP 200: `{"status":"healthy","database":"connected"}`
-- HTTP 503: `{"status":"unhealthy","database":"unavailable"}`
+All five services use `restart: unless-stopped`. The default network connects the services. The `log-ingress` network isolates the Docker driver's Fluent Forward connection to Alloy. The app uses the `fluentd` logging driver asynchronously with a 1,024-record buffer and a readable local Docker log cache of three 10 MB files. Other services use the `json-file` driver with the same rotation limits. Named volumes preserve data across normal restarts and container recreation.
 
-With the local application running, run `curl.exe -i http://127.0.0.1:5000/health` in PowerShell. Successful probes are omitted from application logs; failed probes emit one structured error event.
+## Automated testing
 
-## Testing
+The suite covers expense operations, currency operations and arithmetic, input validation, health checks, structured logging, and Prometheus metrics. Fixtures use a temporary SQLite database, and tests use Flask's in-process client. The suite leaves the application's SQLite records untouched.
 
-The Pytest suite covers monetary unit conversion, the dashboard and currency filter, expense and currency operations, input validation, health responses, and structured logs.
-
-Run the suite from the project root:
-
-```text
-python -m pytest -v
-```
-
-On Windows, run the existing virtual environment directly:
+**Windows PowerShell**
 
 ```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-Each application test configures a separate temporary SQLite database before importing or initializing the Flask application. Fixtures remove the test database after use. Flask's test client runs in-process without a development server, network access, or containers.
+Use `.venv/bin/python` with a POSIX virtual environment. To run the same suite in Linux Docker:
 
-## Docker
-
-Use Docker Desktop in Linux-container mode on Windows, or Docker Engine on Linux. Run the commands from the project root.
-
-```text
-docker build -t expense-tracker:local .
-docker run -d --name expense-tracker-local -p 127.0.0.1:5001:5000 expense-tracker:local
+```sh
+docker build --target test -t expense-tracker:test .
+docker run --rm expense-tracker:test
 ```
 
-Open [Expense Tracker](http://127.0.0.1:5001/) or check [application health](http://127.0.0.1:5001/health). If port 5001 is busy, use another free localhost port and update both URLs.
+The documentation verification run passed **66 tests on Windows** and **66 tests in Linux Docker**, with zero failures and zero skips in both environments.
 
-```text
-docker ps -a --filter name=expense-tracker-local
-docker inspect --format '{{.State.Health.Status}}' expense-tracker-local
-docker logs expense-tracker-local
-```
+## CI/CD pipeline
 
-The container initializes its own SQLite database. Stopping and starting the same container preserves its records. Removing the container deletes its database. Use Docker Compose below to preserve data across container replacement.
+The [GitHub Actions workflow](.github/workflows/ci.yml) runs on pushes to `main`, pull requests targeting `main`, and manual dispatch. Jobs run sequentially on `ubuntu-24.04`.
 
-```text
-docker stop expense-tracker-local
-docker start expense-tracker-local
-```
-
-To discard the container and its data, stop it first, then run `docker rm expense-tracker-local`. The Windows development database is independent.
-
-To run the existing tests in Linux Docker:
-
-```text
-docker build --target test -t expense-tracker:tests .
-docker run --rm --network none expense-tracker:tests
-```
-
-## Docker Compose
-
-Use Docker Desktop with Linux containers or Docker Engine with the Docker Compose plugin. Run the commands from the project root. Compose builds the existing Dockerfile's `runtime` target and uses its Gunicorn command, non-root user, and health check.
-
-If the standalone Expense Tracker container still uses port 5001, stop it with `docker stop expense-tracker-local` before starting Compose.
-
-```text
-docker compose config --quiet
-docker compose up -d --build app
-docker compose ps
-docker compose logs app
-```
-
-Open [Expense Tracker](http://127.0.0.1:5001/) or check [application health](http://127.0.0.1:5001/health).
-
-```text
-docker compose restart app
-docker compose stop
-docker compose up -d app
-docker compose down
-```
-
-`docker compose stop` stops the service and keeps its container. `docker compose down` removes the project containers and default network while retaining named volumes. Compose mounts `expense-tracker_sqlite-data` at `/app/instance`. SQLite initializes its database there on first startup. The same data survives service restarts, container recreation, and a normal `down` followed by `up`.
-
-**Data loss warning:** `docker compose down -v` deletes the project's named volume and can permanently delete all expenses and enabled currencies. Use `docker compose stop` or `docker compose down` to keep the data.
-
-## Continuous integration
-
-[![Expense Tracker CI](https://github.com/AhmedAlathwari/expense-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AhmedAlathwari/expense-tracker/actions/workflows/ci.yml)
-
-GitHub Actions runs the CI workflow for pushes to `main`, pull requests targeting `main`, and manual runs. It checks and packages each change on Ubuntu in three sequential jobs:
-
-1. **Build** installs the Python dependencies, runs `pip check`, and validates source syntax, required files, Compose, Prometheus rules, and dashboard JSON.
-2. **Test** runs after Build passes. Pytest uses temporary SQLite databases and produces a JUnit XML report, which is uploaded even if completed tests fail.
-3. **Package** runs after Test passes. It builds the Dockerfile's runtime target, verifies the container and HTTP endpoints, and uploads the compressed image tagged with the workflow commit.
-
-Open the repository's **Actions** tab, select **Expense Tracker CI**, and open a run. Select a failed job and expand its failed step to inspect the logs. Under **Artifacts** on the run summary, download `pytest-report` or `expense-tracker-image-<commit>` when available. Both are retained for seven days. Extract the image artifact and run `docker load -i expense-tracker-image.tar.gz` to import it locally.
-
-The workflow provides continuous integration and packaging. Image archives are stored with the workflow run, with no registry publishing or automatic production deployment.
-
-## Application metrics
-
-Open [the local metrics endpoint](http://127.0.0.1:5001/metrics), or use `/metrics` on port 5000 when running the Windows development server. The official `prometheus-client` package exposes Prometheus text metrics without querying SQLite. Logs describe individual requests and errors. Metrics summarize traffic and latency over time without exposing submitted expense data.
-
-| Metric | Type | What it measures |
-| --- | --- | --- |
-| `expense_tracker_http_requests_total` | Counter | Counts completed requests by `method`, `route`, and `status_code`. The value increases until the process restarts. |
-| `expense_tracker_http_request_duration_seconds` | Histogram | Observes request duration in seconds by `method` and `route`, from Flask's request start to response handling using a monotonic clock. It exports bucket counts, total time, and observation count. |
-| `process_start_time_seconds` | Gauge | Start time of the application process as a Unix timestamp, available on Linux. |
-| `process_cpu_seconds_total` | Counter | CPU seconds used by the application process on Linux. Its rate is CPU seconds per second, in CPU cores. |
-| `process_resident_memory_bytes` | Gauge | Resident memory of the application process on Linux, in bytes. |
-
-Routes use Flask rules such as `/expenses/<expense_id:expense_id>/edit`. Requests without a matching rule use `<unmatched>`, and methods outside the HTTP method allowlist use `OTHER`. Labels never contain expense IDs, currency codes, query strings, or form contents. Requests to `/health`, `/metrics`, and requests matched by Flask's static route are excluded. Successful health checks and scrapes are omitted from application logs.
-
-Gunicorn runs one worker with four threads. The threads share one in-memory registry. Counts reset when the worker restarts, and the Linux process metrics describe that worker. The Windows development server exposes the HTTP metrics. The standard Linux process samples are absent on Windows. Process CPU and memory describe the application worker only. Aggregating metrics from multiple workers would require separate configuration.
-
-Generate ordinary traffic and a rejected submission without creating records:
-
-```powershell
-curl.exe -sS http://127.0.0.1:5001/metrics
-curl.exe -sS -o NUL http://127.0.0.1:5001/
-curl.exe -sS -o NUL -w "%{http_code}`n" -X POST http://127.0.0.1:5001/expenses
-curl.exe -sS http://127.0.0.1:5001/metrics
-```
-
-## Monitoring
-
-Use monitoring to see whether the application is reachable, how much traffic it serves, and whether errors or response times change. Prometheus scrapes and stores metrics and evaluates alert rules. Grafana queries Prometheus and renders a version-controlled dashboard.
-
-| Service | Inside the Compose network | Open on this computer |
-| --- | --- | --- |
-| Expense Tracker | `http://app:5000` | [Application](http://127.0.0.1:5001/), [health](http://127.0.0.1:5001/health), [metrics](http://127.0.0.1:5001/metrics) |
-| Prometheus 3.13.7 LTS | `http://prometheus:9090` | [Prometheus](http://127.0.0.1:9090/), [targets](http://127.0.0.1:9090/targets), [alerts](http://127.0.0.1:9090/alerts) |
-| Grafana OSS 13.4.0 | `http://grafana:3000` | [Grafana](http://127.0.0.1:3000/), [application monitoring dashboard](http://127.0.0.1:3000/d/expense-tracker-monitoring/expense-tracker-e28094-application-monitoring) |
-
-The default Compose network resolves service names. Prometheus requests `http://app:5000/metrics` every 15 seconds with a five-second timeout. It evaluates rules every 15 seconds and scrapes its own metrics to report rule-evaluation freshness in Grafana. Grafana uses the internally reachable Prometheus URL. All host ports bind to IPv4 loopback. The official images use pinned tags. [Prometheus release](https://github.com/prometheus/prometheus/releases/tag/v3.13.7) · [Grafana OSS Docker release](https://grafana.com/grafana/download/13.4.0?edition=oss&platform=docker)
-
-### Start monitoring
-
-Before the first full stack start, make sure ports 3000 and 9090 are free. Save a strong, unique password as a single line of plain UTF-8 in `instance/grafana-admin-password.txt`. The following PowerShell commands prompt for it without echoing it or putting it in shell history. Run them from the project root and keep the file readable by the local Docker runtime.
-
-```powershell
-[void][IO.Directory]::CreateDirectory((Join-Path (Get-Location) 'instance'))
-$grafanaPassword = Read-Host 'Grafana admin password' -AsSecureString
-[IO.File]::WriteAllText(
-    (Join-Path (Get-Location) 'instance/grafana-admin-password.txt'),
-    [Net.NetworkCredential]::new('', $grafanaPassword).Password
-)
-Remove-Variable grafanaPassword
-docker compose config --quiet
-docker compose up -d --build
-docker compose ps
-```
-
-Sign in to Grafana as `admin` using that password. Grafana reads the file through a Compose secret at initial database creation. Change the password in Grafana for an existing database. Editing the bootstrap file alone leaves the existing password in effect. Anonymous access and public sign-up are disabled. The `instance/` directory is ignored by Git and excluded from the Docker build context.
-
-Grafana loads its Prometheus data source (UID `expense-prometheus`) and dashboard JSON from read-only provisioning directories in `monitoring/grafana/`. Open the dashboard link in the table after signing in. The dashboard uses a dark theme, a 15-minute window, and a 15-second refresh. Edit the JSON in the repository to update the provisioned dashboard.
-
-### Dashboard panels
-
-| Panel | Interpretation |
+| Job | What it verifies and produces |
 | --- | --- |
-| Application Availability | `up` is 1 after a successful Prometheus scrape and 0 after a failed scrape. An absent series shows unknown. Check `/health` separately for SQLite readiness. |
-| Process Uptime | Time since the current Gunicorn worker started. A restart resets it. |
-| Total HTTP Requests | Cumulative count since the current worker started. Health, metrics, and static requests are excluded. |
-| HTTP Request Rate | Requests per second over a rolling five-minute window. |
-| Client Error Rate and Server Error Rate | Separate percentages for HTTP 4xx and 5xx over five minutes. A window with zero traffic has no percentage. |
-| HTTP Status Distribution | Estimated request counts grouped by actual HTTP status over the selected dashboard time range. Green is 2xx, blue is 3xx, amber is 4xx, and red is 5xx. |
-| Average Latency, P95 Latency and Response Time History | Average and estimated 95th percentile over five minutes in milliseconds. Histogram interpolation estimates P95. Windows with no observations have no latency measurement. |
-| Process CPU Usage | Worker CPU as a percentage of one logical core. A multithreaded worker can exceed 100%. |
-| Process Resident Memory | Worker resident memory displayed in binary byte units. Both process panels describe the worker. Container and Windows host usage require different metrics. |
-| Alert Rule Status | Pending and firing states come from `ALERTS`. A fresh rule-group evaluation is required to display inactive. Missing monitoring data leaves the state unavailable. |
+| Build | Installs test and runtime dependencies, runs `pip check`, checks required files, compiles Python sources, validates Compose, checks Prometheus configuration and synthetic alert tests, validates Loki and Alloy, and parses both dashboard JSON files. |
+| Test | Runs Pytest and generates `reports/pytest.xml`. The `pytest-report` artifact is uploaded on test success or failure if the workflow is not cancelled. |
+| Package | Builds the runtime image, starts a smoke-test container on a temporary loopback port, checks Docker health and HTTP responses for `/`, `/health`, and `/metrics`, and verifies UID and GID `10001`. It exports a gzip-compressed Docker image as `expense-tracker-image-<commit>`. |
 
-Prometheus' `rate()` and `increase()` account for sampled counter resets. `rate()` estimates per-second changes. `increase()` estimates changes over the selected period and may return fractional results from extrapolation. A new label series needs multiple scrapes before its rate can be calculated.
+Both artifacts are retained for seven days. The workflow provides continuous integration and image packaging. Production deployment and registry publication are outside the current workflow. [Successful run #4 for `1d2dd62`](https://github.com/AhmedAlathwari/expense-tracker/actions/runs/48791337532)
 
-### PromQL examples
+## Health checks and application metrics
+
+`GET /health` uses a read-only SQLite connection to check the required tables. It returns `200` with `{"status":"healthy","database":"connected"}`, or `503` with `{"status":"unhealthy","database":"unavailable"}` for unavailable SQLite or a pending migration. `GET /metrics` exports metrics independently of the database probe. Prometheus `up` represents scrape success. Use `/health` to check database readiness.
+
+| Metric | Meaning |
+| --- | --- |
+| `expense_tracker_http_requests_total` | Completed requests labeled by `method`, normalized `route`, and `status_code`. |
+| `expense_tracker_http_request_duration_seconds` | Histogram in seconds labeled by `method` and `route`, with `_bucket`, `_sum`, and `_count` series. |
+| `process_start_time_seconds` | Linux worker start timestamp. Subtract it from current time for uptime. |
+| `process_cpu_seconds_total` | Cumulative worker CPU seconds. Its rate × 100 gives percent of one logical CPU core. |
+| `process_resident_memory_bytes` | Linux worker resident memory, in bytes. |
+
+The HTTP metrics exclude `/health`, `/metrics`, and requests matched to Flask's static route. Unmatched routes use `<unmatched>`, and methods outside the allowlist use `OTHER`. Process metrics describe the Gunicorn worker. Counters restart with that worker, and range functions handle sampled counter resets.
 
 ```promql
-# Application Availability
 up{job="expense-tracker"}
 
-# Server Error Rate
-100 * ((sum(rate(expense_tracker_http_requests_total{job="expense-tracker",status_code=~"5.."}[5m])) or (0 * sum(rate(expense_tracker_http_requests_total{job="expense-tracker"}[5m])))) / (sum(rate(expense_tracker_http_requests_total{job="expense-tracker"}[5m])) > 0))
-
-# HTTP Request Rate
 sum(rate(expense_tracker_http_requests_total{job="expense-tracker"}[5m]))
 
-# HTTP Status Distribution
-sum by (status_code) (increase(expense_tracker_http_requests_total{job="expense-tracker"}[$__range]))
+sum by (status_code) (increase(expense_tracker_http_requests_total{job="expense-tracker"}[15m]))
 
-# Average Response Time
-1000 * (sum(rate(expense_tracker_http_request_duration_seconds_sum{job="expense-tracker"}[5m])) / (sum(rate(expense_tracker_http_request_duration_seconds_count{job="expense-tracker"}[5m])) > 0))
+histogram_quantile(0.95, sum by (le) (rate(expense_tracker_http_request_duration_seconds_bucket{job="expense-tracker"}[5m])))
+  and (sum(rate(expense_tracker_http_request_duration_seconds_count{job="expense-tracker"}[5m])) > 0)
 ```
 
-`$__range` is Grafana's selected duration. Substitute `15m` when running the status distribution query in the Prometheus UI.
+## Prometheus and Grafana monitoring
 
-### Demonstration traffic
+Prometheus scrapes `http://app:5000/metrics` and evaluates alert rules every 15 seconds with a five-second scrape timeout. The configuration retains metrics for seven days with a `512MB` block retention target. Grafana provisions the `expense-prometheus` source and the [Application Monitoring dashboard](monitoring/grafana/dashboards/expense-tracker.json) from repository files. The dashboard opens on **Last 15 minutes** and refreshes every **15 seconds**.
 
-Seed the monitored series once, wait at least 15 seconds, then repeat these requests and wait for another scrape. They leave expense records unchanged.
+- **Availability and workload.** Application scrape availability, worker uptime, total requests since worker start, requests per second, and estimated status counts in the selected time range.
+- **Errors and latency.** Client `4xx` and server `5xx` percentages are separate. Average response time uses histogram sum and count rates. P95 estimates the 95th percentile from histogram buckets. Both use milliseconds and have a response-time history chart.
+- **Worker resources and alert state.** Process CPU usage, resident memory, and the current rules' states.
 
-```powershell
-curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/
-curl.exe -sS -o NUL -w "%{http_code}`n" -X POST http://127.0.0.1:5001/expenses
-curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/task20-demo-not-found
-curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/expenses
+**UP** means Prometheus successfully scraped the application. In the four error and latency cards, **No recent traffic** means valid samples established zero activity in the five-minute window. **Data unavailable** means the scrape failed, is missing, or lacks enough samples. An idle interval has no latency measurement. Recent traffic with zero errors can produce a real `0%` error rate.
+
+Generate a few successful and rejected requests without creating records. In Windows PowerShell, use `curl.exe` where `curl` is an alias.
+
+```sh
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5001/
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:5001/expenses
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5001/example-not-found
 ```
 
-Expected responses are 200, 400, 404, and 405, respectively. To demonstrate a 303, run the current application image with a disposable in-memory database and no published port:
+In Windows PowerShell, use `NUL` in place of `/dev/null`. Repeat after a scrape interval and allow another scrape so Prometheus can observe the counter change.
 
-```powershell
-docker run --detach --rm --name expense-tracker-monitoring-demo --tmpfs /app/instance:rw,uid=10001,gid=10001,mode=0700 expense-tracker:compose
-# Wait for this disposable container to report healthy in docker ps.
-docker exec expense-tracker-monitoring-demo python -c "import http.client; c=http.client.HTTPConnection('127.0.0.1',5000,timeout=5); c.request('POST','/currencies','currency_code=USD',{'Content-Type':'application/x-www-form-urlencoded'}); print(c.getresponse().status)"
-docker exec expense-tracker-monitoring-demo python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:5000/metrics').read().decode())" | Select-String 'status_code="303"'
-docker stop expense-tracker-monitoring-demo
+## Alert rules
+
+| Rule | Condition | Hold time | Severity |
+| --- | --- | --- | --- |
+| `ApplicationDown` | The Expense Tracker scrape is failing or its `up` series is absent | `1m` | Critical |
+| `HighServerErrorRate` | The five-minute rate of `5xx` responses exceeds 5% of measured requests, with at least 20 estimated requests in that window | `2m` | Warning |
+
+**Inactive** means the rule condition is clear. **Pending** means it is true and the hold time has not elapsed. **Firing** means the condition persisted for the hold time. The dashboard only reports inactive from a recently evaluated rule group.
+
+The development verification stopped and restarted the app service to observe `ApplicationDown` firing and then recovering. The `HighServerErrorRate` thresholds and state transitions were checked with synthetic `promtool` tests. The stack evaluates alerts locally without email, SMS, or other external delivery.
+
+```sh
+docker compose exec -T prometheus /bin/promtool check config /etc/prometheus/prometheus.yml
+docker compose exec -T prometheus /bin/promtool test rules /etc/prometheus/alerts.test.yml
 ```
 
-The main stack continues to scrape its own application. Use the disposable container's metric output to confirm the 303 counter.
+## Centralized logging with Alloy and Loki
 
-### Alerts and availability verification
+The application writes one JSON object per log event to stdout. `INFO` covers successful operations, `WARNING` covers rejected requests, and `ERROR` covers server failures. Successful health, metrics, and static requests are omitted from request logs. Entries can contain `timestamp`, `level`, `service`, `event`, `message`, `method`, `path`, `status_code`, and `duration_ms`. Operation-specific entries can also have an expense ID or currency, and exception logs can have an exception type and application source location.
 
-| Rule | Condition | Severity |
-| --- | --- | --- |
-| `ApplicationDown` | No successful Expense Tracker scrape for one minute, including an absent target series. | Critical |
-| `HighServerErrorRate` | More than 5% 5xx responses for two minutes with at least 20 estimated requests in the rolling five-minute window. The traffic floor prevents a single request in a low-volume window from triggering the alert. | Warning |
+The Docker engine sends Fluent Forward to Alloy at `172.30.249.2:24224` on the internal bridge. Alloy checks both Compose labels for project `expense-tracker` and service `app`, accepts stdout, drops malformed JSON and unsupported levels, preserves the original JSON body, and uses the application timestamp when parseable. It pushes to `http://loki:3100/loki/api/v1/push`. Loki indexes bounded labels such as `service="expense-tracker"`, `environment="local"`, `level`, and the constant `exporter="OTLP"`. Request-specific fields remain in the body. Grafana provisions its Loki source `expense-loki` and the [Application Logs dashboard](monitoring/grafana/dashboards/expense-tracker-logs.json) automatically.
 
-Rules evaluate local alert state. There is no Alertmanager or external notification delivery. Use the Prometheus Alerts page to inspect the rule states. For a controlled local availability test, confirm the project, the `app` service and its SQLite mount first. Stop only `app` with `docker compose stop app`. Wait for ApplicationDown to go from inactive to pending to firing. Run `docker compose start app` and confirm that `/health` reports a connected database, the target is UP, and the alert returns to inactive.
-
-Check the configuration and run the deterministic **synthetic** alert-rule tests with the pinned image:
-
-```text
-docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml
-docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus test rules /etc/prometheus/alerts.test.yml
-```
-
-### Persistence and service lifecycle
-
-Prometheus stores samples in `expense-tracker_prometheus-data`. It retains blocks for up to seven days with a 512 MB retention target. The write-ahead log and in-memory head files can add disk usage. Grafana keeps users and settings in `expense-tracker_grafana-data`. Expense Tracker continues to use `expense-tracker_sqlite-data`.
-
-Use `docker compose restart prometheus grafana` to restart monitoring without interrupting the application. Use `docker compose stop prometheus grafana` and `docker compose start prometheus grafana` to pause and resume monitoring. Standard restarts preserve all three volumes. Stop or remove containers without deleting their volumes to keep the data.
-
-## Centralized Logging
-
-Metrics show how often a pattern occurs. Logs show which request or application event produced it. Expense Tracker emits structured JSON on stdout. Docker's Fluentd driver sends those entries to Grafana Alloy, which filters and parses them, then pushes the original JSON lines to Loki. Grafana queries Loki through the provisioned `expense-loki` data source. Both dashboards load automatically. [Application Logs](http://127.0.0.1:3000/d/expense-tracker-logs/expense-tracker-e28094-application-logs)
-
-```text
-Application stdout → Docker Fluentd driver → Alloy → Loki → Grafana
-                         ↓ local log cache
-                      docker compose logs app
-```
-
-Start or update the stack from the project root:
-
-```powershell
-docker compose config --quiet
-docker compose up -d --build
-docker compose exec -T grafana wget -q -O - http://alloy:12345/-/ready
-docker compose exec -T grafana wget -q -O - http://loki:3100/ready
-```
-
-Use the existing Grafana credentials. Application, Prometheus, and Grafana retain their existing loopback ports. Loki and Alloy publish no host ports. Grafana queries `http://loki:3100` and Alloy writes to `http://loki:3100/loki/api/v1/push` over the Compose default network.
-
-### Collection and access
-
-The Linux Docker engine sends Fluent Forward traffic to Alloy on the dedicated internal `172.30.249.0/29` bridge. The fixed ingestion address `172.30.249.2:24224` lets the engine logging driver connect without Compose DNS, a host port, or access to the Docker API. Only the Compose `app` service uses this driver, and Alloy accepts only stdout with both exact Docker labels `com.docker.compose.project=expense-tracker` and `com.docker.compose.service=app`. No Docker API socket, daemon settings, or unrelated host mounts are required. The address range must be free on the local Docker engine.
-
-The application's Docker log cache remains readable via `docker compose logs app` and rotates at 10 MB across three files. Existing containers keep their original logging driver until they are recreated. Export any Docker logs you need to keep before recreating a container. The driver forwards new events from each replacement app container. It does not tail or import the previous container's local files.
-
-Alloy drops malformed JSON, unexpected services and unsupported log levels. It preserves the application's JSON body and uses the application's timestamp when parseable. The stream labels `service`, `level`, and `environment` have bounded values. The bridge also emits the constant `exporter=OTLP` label, and Loki can expose detected severity as structured metadata. Request routes, events, optional expense IDs and currencies remain in the body. Keeping those fields out of the index avoids creating a stream for each request or expense.
-
-Loki runs as one local tenant with authentication disabled. Access is limited by Docker networking and Grafana's login for browser users. Other containers with access to Loki's network can read or write directly, so this configuration is for a trusted local Compose project. The original application log policy excludes expense titles, categories, amounts, request bodies, raw query strings, credentials and raw exception text.
-
-### Browse and query logs
-
-The four total cards, volume chart, and level distribution cover the dashboard's selected interval. The **Log level** selector applies to **Application Log Explorer**. Expand a row to inspect structured fields. Use the panel's **Search logs in Explore** link for literal text search in the displayed results. Clear the search to show all loaded results. To filter the entire selected interval before the result limit is applied, use Loki's line-contains query in Explore. A successful empty count is zero. Loki query or connection errors are reported by Grafana.
+The log dashboard opens on the last 15 minutes and refreshes every 15 seconds. The level filter affects **Application Log Explorer**. Summary cards and charts retain their selected time range. Expand a row to inspect its JSON and labels, or use **Search logs in Explore** to search line text. Explore can also run a server-side LogQL line filter across the selected interval.
 
 ```logql
-# All local application logs
 {service="expense-tracker",environment="local"}
-
-# Filter by severity, for each of INFO, WARNING, and ERROR
 {service="expense-tracker",environment="local",level="INFO"}
 {service="expense-tracker",environment="local",level="WARNING"}
 {service="expense-tracker",environment="local",level="ERROR"}
-
-# Literal search
 {service="expense-tracker",environment="local"} |= "invalid_expense_input"
-
-# Filter by a JSON field after excluding parse failures
-{service="expense-tracker",environment="local"} | json | __error__="" | status_code=400
 {service="expense-tracker",environment="local"} | json | __error__="" | event="request_completed"
-
-# Count entries over fifteen minutes
-sum(count_over_time({service="expense-tracker",environment="local"}[15m])) or vector(0)
-
-# Volume per fifteen-second interval and level
-sum by (level) (count_over_time({service="expense-tracker",environment="local"}[15s]))
+{service="expense-tracker",environment="local"} | json | __error__="" | status_code=400
 ```
 
-These demonstration requests leave expense records unchanged:
+Loki stores a daily `TSDB v13` index, filesystem chunks, and its write-ahead log on its named volume. The compactor is configured for seven-day retention and asynchronous deletion with a filesystem delete-request store. Alloy persists its write-ahead log on its own volume and resumes after a normal restart. Docker's local cache is not backfilled when the forwarding pipeline resumes.
 
-```powershell
-curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/
-curl.exe -sS -o NUL -w "%{http_code}`n" -X POST http://127.0.0.1:5001/expenses
-curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/task21-not-found
-curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/expenses
-```
+The demo requests above produce real primary-stream `INFO` and `WARNING` entries. A local verification used a separate disposable application and SQLite database with a controlled failing read. It produced HTTP `500` and a genuine `database_error` in the isolated Loki stream with `environment="isolated"`. The primary application exposes no failure-generation route.
 
-Successful application requests produce INFO. Rejected requests produce WARNING. The existing automated failure technique was verified end to end in a disposable application, Alloy, and Loki stack. An isolated SQLite exception caused a real HTTP 500 and produced a sanitized ERROR record. The isolated log stream used `environment="isolated"`. A currency enable request in that same disposable setup returned HTTP 303 and produced an INFO record with the `currency_enabled` event.
+## Security and privacy
 
-### Persistence and limitations
+- The server validates submitted fields and uses parameters for user-supplied SQLite query values. Database health and unexpected error responses avoid exposing raw exception text.
+- Gunicorn runs in the application container as a non-root user. The Compose stack publishes only loopback ports, uses no privileged container or Docker API socket mount, and restricts the app image build context.
+- Grafana requires login and disables anonymous access and public registration. Its bootstrap password is loaded through a file-backed Compose secret. The local secret file and runtime data are ignored by Git.
+- Request logs use normalized routes and exclude expense titles, expense categories, amounts, submitted form contents, raw query strings, cookies, authorization headers, and raw exception messages. Optional IDs and currency codes remain in the JSON body. Metric and log labels have bounded values.
 
-Loki writes its TSDB index, filesystem chunks, ingester WAL, and compactor state to `expense-tracker_loki-data`. The compactor applies seven-day retention using a daily index and a filesystem delete-request store. Expired objects are removed asynchronously after the deletion delay. Retention is time-based and does not enforce a disk quota.
+The stack is intended for local academic demonstration. Expense Tracker has no application-level user authentication. Loki is single-tenant with authentication disabled on the internal Docker network. Containers with access to that network can query Loki directly.
 
-Alloy writes accepted entries to its WAL on `expense-tracker_alloy-data`. Docker uses a bounded asynchronous buffer before Alloy accepts entries. The pinned Alloy Fluent Forward receiver and WAL require the experimental stability flag. The pipeline resumes forwarding after normal restarts, but long outages, exhausted buffers, or hard stops can lose entries. Retries can produce duplicates, and the driver does not backfill from the local Docker cache. No exactly-once guarantee is assumed.
+## Troubleshooting
 
-```text
-docker compose restart loki alloy
-docker compose run --rm --no-deps loki '-config.file=/etc/loki/loki.yml' '-verify-config=true'
-docker compose run --rm --no-deps alloy validate '--stability.level=experimental' /etc/alloy/config.alloy
-```
+| Symptom | What to check |
+| --- | --- |
+| Docker commands cannot contact the engine | Start Docker Desktop in Linux-container mode, or start Docker Engine. Confirm with `docker version` and `docker compose version`. |
+| Compose fails to start | Run `docker compose config --quiet`, `docker compose ps -a`, and `docker compose logs --tail 80 app grafana alloy loki`. Check for a missing secret, port binding error, or overlap with the log-ingress subnet. |
+| A required local port is occupied | Identify the owner with `Get-NetTCPConnection -State Listen -LocalPort 5001,9090,3000` in PowerShell, or `ss -ltn` on Linux. Free the intended project port or use a deliberate local configuration override and update the access URL. |
+| Grafana secret is missing or login fails | Create the bootstrap file before first startup. Sign in as `admin` using the password associated with the existing Grafana volume. Editing the bootstrap file does not update a previously initialized account. |
+| PowerShell blocks virtual environment activation | Run `.\.venv\Scripts\python.exe` directly. Activation is optional. |
+| The application health check fails | Check `/health` and `docker compose logs --tail 80 app`. Confirm that the SQLite volume is mounted and any required legacy migration has been completed. |
+| The Prometheus target is down | Open [Prometheus Targets](http://127.0.0.1:9090/targets), inspect the scrape error, and check the app's `/metrics` response and container health. |
+| Grafana shows **No recent traffic** or **Data unavailable** | For idle traffic, issue the safe requests above and allow two scrapes for a new series. For unavailable data, check the Prometheus target and source before interpreting the cards. |
+| The log explorer shows **No data** | Clear the level and text filters, extend the selected time range, and check `docker compose logs --tail 80 app` and the Alloy readiness probe. Generate a safe request if no logs are recent. |
+| Loki is temporarily unavailable | Retry `docker compose exec -T grafana wget -q -O - http://loki:3100/ready` and inspect `docker compose logs --tail 80 loki alloy`. Allow startup or WAL recovery to finish. |
+| CI validation or tests fail | Open the failing job's log and inspect the JUnit artifact when present. Re-run the matching [test command](#automated-testing) or configuration check locally. |
+
+## Known limitations
+
+- The application is a local, single-user demonstration with SQLite, no application login, and no automatic exchange-rate conversion.
+- Gunicorn uses one worker. Process metrics cover that worker's CPU, memory, and uptime.
+- CI builds and packages an image. Production deployment, publishing to a container registry, and external alert notification integrations are outside the workflow.
+- Loki uses single-node filesystem storage and internal single-tenant access without authentication. Seven-day retention is configured, with elapsed-time deletion still unverified.
+- The socket-free log path uses Alloy's experimental Fluent Forward receiver and write-ahead log. Bounded buffers and retries can lose or duplicate records during long outages. Delivery is not guaranteed exactly once.
+- A comprehensive security review is pending.
+
+## AI assistance disclosure
+
+ChatGPT and Codex assisted with planning, implementation, debugging, testing, documentation, and review. The student specified requirements and approved changes. Commit and push operations remained under the student's control. Test and deployment results in this README describe observed runs.
+
+## Student and academic information
+
+| Item | Details |
+| --- | --- |
+| Project | Expense Tracker |
+| Student | AHMED ADNAN AL-ATHWARİ |
+| Student ID | 20232022097 |
+| Department | Software Engineering |
+| University | Istanbul Nişantaşı University |
+| Course | ESOF401 Software Deployment & Maintenance |
+| Instructor | Volkan Abur |
+
+## References
+
+- [Python documentation](https://docs.python.org/3/) · [Flask documentation](https://flask.palletsprojects.com/en/stable/) · [SQLite documentation](https://sqlite.org/docs.html)
+- [Pytest documentation](https://docs.pytest.org/en/stable/) · [Gunicorn documentation](https://gunicorn.org/reference/settings/)
+- [Docker Compose documentation](https://docs.docker.com/compose/) · [Docker Fluentd logging driver](https://docs.docker.com/engine/logging/drivers/fluentd/) · [GitHub Actions documentation](https://docs.github.com/en/actions)
+- [Prometheus documentation](https://prometheus.io/docs/) · [Prometheus Python client](https://prometheus.github.io/client_python/)
+- [Grafana documentation](https://grafana.com/docs/grafana/latest/) · [Grafana Alloy documentation](https://grafana.com/docs/alloy/latest/) · [Grafana Loki documentation](https://grafana.com/docs/loki/latest/)
+- [SIX currency data standards and ISO 4217 maintenance](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html)
