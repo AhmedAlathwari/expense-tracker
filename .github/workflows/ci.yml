@@ -59,6 +59,18 @@ jobs:
             test rules /etc/prometheus/alerts.test.yml
           python -m json.tool monitoring/grafana/dashboards/expense-tracker.json > /dev/null
 
+      - name: Validate centralized logging configuration
+        run: |
+          loki_image=$(docker compose config --format json | python -c 'import json, sys; print(json.load(sys.stdin)["services"]["loki"]["image"])')
+          alloy_image=$(docker compose config --format json | python -c 'import json, sys; print(json.load(sys.stdin)["services"]["alloy"]["image"])')
+          docker run --rm --network none \
+            -v "$PWD/monitoring/loki/loki.yml:/etc/loki/loki.yml:ro" "$loki_image" \
+            -config.file=/etc/loki/loki.yml -verify-config=true
+          docker run --rm --network none \
+            -v "$PWD/monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro" "$alloy_image" \
+            validate --stability.level=experimental /etc/alloy/config.alloy
+          python -m json.tool monitoring/grafana/dashboards/expense-tracker-logs.json > /dev/null
+
   test:
     name: Test
     needs: build

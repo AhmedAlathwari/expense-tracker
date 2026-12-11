@@ -1,0 +1,109 @@
+// Docker sends only app stdout/stderr to this dedicated Fluent Forward listener.
+otelcol.receiver.fluentforward "docker" {
+  endpoint = "172.30.249.2:24224"
+
+  output {
+    logs = [otelcol.processor.filter.expense_tracker.input]
+  }
+}
+
+otelcol.processor.filter "expense_tracker" {
+  error_mode = "propagate"
+
+  logs {
+    log_record = [
+      "attributes[\"com.docker.compose.project\"] != \"expense-tracker\"",
+      "attributes[\"com.docker.compose.service\"] != \"app\"",
+      "attributes[\"source\"] != \"stdout\"",
+    ]
+  }
+
+  output {
+    logs = [otelcol.processor.transform.expense_tracker.input]
+  }
+}
+
+otelcol.processor.transform "expense_tracker" {
+  error_mode = "propagate"
+
+  log_statements {
+    context = "log"
+    statements = [
+      `keep_keys(log.attributes, [])`,
+      `set(log.attributes["service"], "expense-tracker")`,
+      `set(log.attributes["environment"], "local")`,
+      `set(log.attributes["loki.attribute.labels"], "service, environment")`,
+    ]
+  }
+
+  output {
+    logs = [otelcol.exporter.loki.expense_tracker.input]
+  }
+}
+
+otelcol.exporter.loki "expense_tracker" {
+  forward_to = [loki.process.expense_tracker.receiver]
+}
+
+loki.process "expense_tracker" {
+  forward_to = [loki.write.local.receiver]
+
+  // Unwrap the exporter envelope before parsing the original application JSON.
+  stage.json {
+    expressions = { original_line = "body" }
+    drop_malformed = true
+  }
+
+  stage.output {
+    source = "original_line"
+  }
+
+  stage.json {
+    expressions = {
+      origin    = "service",
+      log_level = "level",
+      timestamp = "timestamp",
+    }
+    drop_malformed = true
+  }
+
+  stage.labels {
+    values = {
+      origin = "",
+      level  = "log_level",
+    }
+  }
+
+  stage.match {
+    selector            = "{service=\"expense-tracker\",origin!=\"expense-tracker\"}"
+    action              = "drop"
+    drop_counter_reason = "unexpected_origin"
+  }
+
+  stage.match {
+    selector            = "{service=\"expense-tracker\",level!~\"INFO|WARNING|ERROR\"}"
+    action              = "drop"
+    drop_counter_reason = "unexpected_level"
+  }
+
+  stage.label_drop {
+    values = ["origin"]
+  }
+
+  stage.timestamp {
+    source                        = "timestamp"
+    format                        = "RFC3339Nano"
+    action_on_failure             = "skip"
+    action_on_duplicate_timestamp = "keep"
+  }
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+
+  wal {
+    enabled = true
+  }
+}

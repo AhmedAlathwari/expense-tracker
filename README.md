@@ -289,4 +289,83 @@ Prometheus stores samples in `expense-tracker_prometheus-data`. It retains block
 
 Use `docker compose restart prometheus grafana` to restart monitoring without interrupting the application. Use `docker compose stop prometheus grafana` and `docker compose start prometheus grafana` to pause and resume monitoring. Standard restarts preserve all three volumes. Stop or remove containers without deleting their volumes to keep the data.
 
-Centralized logging with Alloy and Loki is planned for Task 21.
+## Centralized Logging
+
+Metrics show how often a pattern occurs. Logs show which request or application event produced it. Expense Tracker emits structured JSON on stdout. Docker's Fluentd driver sends those entries to Grafana Alloy, which filters and parses them, then pushes the original JSON lines to Loki. Grafana queries Loki through the provisioned `expense-loki` data source. Both dashboards load automatically. [Application Logs](http://127.0.0.1:3000/d/expense-tracker-logs/expense-tracker-e28094-application-logs)
+
+```text
+Application stdout → Docker Fluentd driver → Alloy → Loki → Grafana
+                         ↓ local log cache
+                      docker compose logs app
+```
+
+Start or update the stack from the project root:
+
+```powershell
+docker compose config --quiet
+docker compose up -d --build
+docker compose exec -T grafana wget -q -O - http://alloy:12345/-/ready
+docker compose exec -T grafana wget -q -O - http://loki:3100/ready
+```
+
+Use the existing Grafana credentials. Application, Prometheus, and Grafana retain their existing loopback ports. Loki and Alloy publish no host ports. Grafana queries `http://loki:3100` and Alloy writes to `http://loki:3100/loki/api/v1/push` over the Compose default network.
+
+### Collection and access
+
+The Linux Docker engine sends Fluent Forward traffic to Alloy on the dedicated internal `172.30.249.0/29` bridge. The fixed ingestion address `172.30.249.2:24224` lets the engine logging driver connect without Compose DNS, a host port, or access to the Docker API. Only the Compose `app` service uses this driver, and Alloy accepts only stdout with both exact Docker labels `com.docker.compose.project=expense-tracker` and `com.docker.compose.service=app`. No Docker API socket, daemon settings, or unrelated host mounts are required. The address range must be free on the local Docker engine.
+
+The application's Docker log cache remains readable via `docker compose logs app` and rotates at 10 MB across three files. Existing containers keep their original logging driver until they are recreated. Export any Docker logs you need to keep before recreating a container. The driver forwards new events from each replacement app container. It does not tail or import the previous container's local files.
+
+Alloy drops malformed JSON, unexpected services and unsupported log levels. It preserves the application's JSON body and uses the application's timestamp when parseable. The stream labels `service`, `level`, and `environment` have bounded values. The bridge also emits the constant `exporter=OTLP` label, and Loki can expose detected severity as structured metadata. Request routes, events, optional expense IDs and currencies remain in the body. Keeping those fields out of the index avoids creating a stream for each request or expense.
+
+Loki runs as one local tenant with authentication disabled. Access is limited by Docker networking and Grafana's login for browser users. Other containers with access to Loki's network can read or write directly, so this configuration is for a trusted local Compose project. The original application log policy excludes expense titles, categories, amounts, request bodies, raw query strings, credentials and raw exception text.
+
+### Browse and query logs
+
+The four total cards, volume chart, and level distribution cover the dashboard's selected interval. The **Log level** selector applies to **Application Log Explorer**. Expand a row to inspect structured fields. Use the panel's **Search logs in Explore** link for literal text search in the displayed results. Clear the search to show all loaded results. To filter the entire selected interval before the result limit is applied, use Loki's line-contains query in Explore. A successful empty count is zero. Loki query or connection errors are reported by Grafana.
+
+```logql
+# All local application logs
+{service="expense-tracker",environment="local"}
+
+# Filter by severity, for each of INFO, WARNING, and ERROR
+{service="expense-tracker",environment="local",level="INFO"}
+{service="expense-tracker",environment="local",level="WARNING"}
+{service="expense-tracker",environment="local",level="ERROR"}
+
+# Literal search
+{service="expense-tracker",environment="local"} |= "invalid_expense_input"
+
+# Filter by a JSON field after excluding parse failures
+{service="expense-tracker",environment="local"} | json | __error__="" | status_code=400
+{service="expense-tracker",environment="local"} | json | __error__="" | event="request_completed"
+
+# Count entries over fifteen minutes
+sum(count_over_time({service="expense-tracker",environment="local"}[15m])) or vector(0)
+
+# Volume per fifteen-second interval and level
+sum by (level) (count_over_time({service="expense-tracker",environment="local"}[15s]))
+```
+
+These demonstration requests leave expense records unchanged:
+
+```powershell
+curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/
+curl.exe -sS -o NUL -w "%{http_code}`n" -X POST http://127.0.0.1:5001/expenses
+curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/task21-not-found
+curl.exe -sS -o NUL -w "%{http_code}`n" http://127.0.0.1:5001/expenses
+```
+
+Successful application requests produce INFO. Rejected requests produce WARNING. The existing automated failure technique was verified end to end in a disposable application, Alloy, and Loki stack. An isolated SQLite exception caused a real HTTP 500 and produced a sanitized ERROR record. The isolated log stream used `environment="isolated"`. A currency enable request in that same disposable setup returned HTTP 303 and produced an INFO record with the `currency_enabled` event.
+
+### Persistence and limitations
+
+Loki writes its TSDB index, filesystem chunks, ingester WAL, and compactor state to `expense-tracker_loki-data`. The compactor applies seven-day retention using a daily index and a filesystem delete-request store. Expired objects are removed asynchronously after the deletion delay. Retention is time-based and does not enforce a disk quota.
+
+Alloy writes accepted entries to its WAL on `expense-tracker_alloy-data`. Docker uses a bounded asynchronous buffer before Alloy accepts entries. The pinned Alloy Fluent Forward receiver and WAL require the experimental stability flag. The pipeline resumes forwarding after normal restarts, but long outages, exhausted buffers, or hard stops can lose entries. Retries can produce duplicates, and the driver does not backfill from the local Docker cache. No exactly-once guarantee is assumed.
+
+```text
+docker compose restart loki alloy
+docker compose run --rm --no-deps loki '-config.file=/etc/loki/loki.yml' '-verify-config=true'
+docker compose run --rm --no-deps alloy validate '--stability.level=experimental' /etc/alloy/config.alloy
+```

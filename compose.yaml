@@ -12,10 +12,16 @@ services:
       - sqlite-data:/app/instance
     restart: unless-stopped
     logging:
-      driver: json-file
+      driver: fluentd
       options:
-        max-size: "10m"
-        max-file: "3"
+        fluentd-address: "172.30.249.2:24224"
+        fluentd-async: "true"
+        fluentd-buffer-limit: "1024"
+        fluentd-sub-second-precision: "true"
+        fluentd-write-timeout: "3s"
+        labels: "com.docker.compose.project,com.docker.compose.service"
+        cache-max-size: "10m"
+        cache-max-file: "3"
 
   prometheus:
     image: prom/prometheus:v3.13.7
@@ -69,10 +75,69 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  alloy:
+    image: grafana/alloy:v1.22.1
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy
+      - --stability.level=experimental
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy
+    networks:
+      default:
+      log-ingress:
+        ipv4_address: 172.30.249.2
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/12345
+          printf 'GET /-/ready HTTP/1.0\r\n\r\n' >&3
+          read -r status <&3
+          [[ $$status == HTTP/*" 200 "* ]]
+      interval: 15s
+      timeout: 4s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  log-ingress:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.249.0/29
+
 volumes:
   sqlite-data:
   prometheus-data:
   grafana-data:
+  loki-data:
+  alloy-data:
 
 secrets:
   grafana_admin_password:
