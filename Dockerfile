@@ -6,11 +6,19 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-# Debian security revision for the shadow binary packages in the pinned base.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade \
-        passwd=1:4.17.4-2+deb13u1 login.defs=1:4.17.4-2+deb13u1 \
-    && rm -rf /var/lib/apt/lists/*
+# Upgrade only the installed shadow packages and enforce the security minimum.
+RUN set -eu; \
+    minimum='1:4.17.4-2+deb13u1'; \
+    apt-get update --error-on=any; \
+    apt-get install -y --no-install-recommends --only-upgrade passwd login.defs; \
+    for package in passwd login.defs; do \
+        installed="$(dpkg-query -W -f='${Version}' "$package")"; \
+        echo "$package: $installed"; \
+        dpkg --compare-versions "$installed" ge "$minimum" || { \
+            echo "Required $package >= $minimum, found $installed" >&2; exit 1; \
+        }; \
+    done; \
+    rm -rf /var/lib/apt/lists/*
 
 COPY requirements-bootstrap.txt requirements-runtime.txt ./
 RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements-bootstrap.txt \
