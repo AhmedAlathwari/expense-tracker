@@ -8,6 +8,8 @@ Expense Tracker is a local web application for recording personal or household e
 
 [Quick start](#installation-and-quick-start) · [Usage](#application-usage) · [Routes](#application-routes) · [Docker](#docker-deployment) · [Tests](#automated-testing) · [CI/CD](#cicd-pipeline) · [Monitoring](#prometheus-and-grafana-monitoring) · [Logs](#centralized-logging-with-alloy-and-loki) · [Troubleshooting](#troubleshooting)
 
+**Scope:** Use synthetic expenses on a trusted computer with loopback access only. Anyone who can reach the app can read and change its data. Do not expose the stack publicly or use it in production.
+
 ## Features
 
 - Add, edit, and delete expenses with a title, amount, category, date, and currency.
@@ -21,21 +23,21 @@ Expense Tracker is a local web application for recording personal or household e
 
 | Technology | Version | Role |
 | --- | --- | --- |
-| Python | `3.14.3` pinned in Docker and CI | Application runtime |
+| Python | `3.14.11` pinned in Docker and CI | Application runtime |
 | Flask | `3.1.3` pinned | HTTP routes and Jinja templates |
 | SQLite | `3.46.1` observed in the Linux runtime, `3.50.4` in the verified Windows Python environment | Embedded database via Python's `sqlite3` module |
 | HTML, CSS, vanilla JavaScript | Browser standards | Responsive interface, currency picker, and expense dashboard |
 | Pytest | `9.2.0` pinned | Automated application tests |
-| Gunicorn | `27.0.1` pinned in the Dockerfile | Linux application server |
+| Gunicorn | `27.0.1` pinned in requirements-runtime.txt | Linux application server |
 | prometheus-client | `0.26.0` pinned | HTTP and worker process metrics |
 | Docker Engine and Docker Compose | `29.10.1` and `v5.8.1` observed locally | Container build and local orchestration |
 | GitHub Actions | `ubuntu-24.04` runners, action revisions pinned in the workflow | Continuous integration and image packaging |
-| Prometheus | `v3.13.7` pinned | Metric collection, storage, and rule evaluation |
+| Prometheus | `v3.17.0` pinned | Metric collection, storage, and rule evaluation |
 | Grafana OSS | `13.4.0` pinned | Monitoring, log dashboards, and Explore |
-| Grafana Alloy | `v1.22.1` pinned | Structured log collection and forwarding |
+| Grafana Alloy | `v1.23.0` pinned | Structured log collection and forwarding |
 | Grafana Loki | `3.7.11` pinned | Local log storage and querying |
 
-The observed SQLite and Docker versions describe the verified environment. SQLite ships with the Python distribution or its system libraries.
+The bootstrap lock pins pip `26.3.1`. The custom Grafana image builds from a pinned Grafana base and applies selected Alpine package updates. The observed SQLite and Docker versions describe the verified environment. SQLite ships with the Python distribution or its system libraries.
 
 ## System architecture
 
@@ -47,6 +49,8 @@ flowchart TB
         App["Expense Tracker · app:5000"]
         Prometheus["Prometheus · prometheus:9090"]
         Grafana["Grafana · Monitoring and Logs dashboards"]
+    end
+    subgraph Logs["Internal log-storage network, shared with Grafana"]
         Alloy["Alloy"]
         Loki["Loki · loki:3100"]
     end
@@ -75,7 +79,7 @@ flowchart TB
     Grafana -->|"query logs"| Loki
 ```
 
-The browser loads Flask pages backed by SQLite. Prometheus pulls metrics from Flask, and Grafana queries Prometheus for the monitoring dashboard. For logs, Docker forwards the app's JSON stdout to the internal Alloy listener. Alloy also joins the default Compose network to push logs to Loki, which Grafana queries for the logging dashboard.
+The browser loads Flask pages backed by SQLite. Prometheus pulls metrics from Flask, and Grafana queries Prometheus for the monitoring dashboard. For logs, Docker forwards the app's JSON stdout to the internal Alloy listener. Alloy joins the private log-storage network to push logs to Loki, which Grafana queries for the logging dashboard.
 
 ## Project structure
 
@@ -86,6 +90,7 @@ The browser loads Flask pages backed by SQLite. Prometheus pulls metrics from Fl
 ├── currencies.py
 ├── currencies.tsv
 ├── application_logging.py
+├── application_security.py
 ├── application_metrics.py
 ├── templates/
 │   ├── index.html
@@ -103,7 +108,8 @@ The browser loads Flask pages backed by SQLite. Prometheus pulls metrics from Fl
 │   ├── test_currencies.py
 │   ├── test_expenses.py
 │   ├── test_health_and_logging.py
-│   └── test_metrics.py
+│   ├── test_metrics.py
+│   └── test_request_security.py
 ├── monitoring/
 │   ├── alloy/config.alloy
 │   ├── loki/loki.yml
@@ -112,6 +118,7 @@ The browser loads Flask pages backed by SQLite. Prometheus pulls metrics from Fl
 │   │   ├── alerts.yml
 │   │   └── alerts.test.yml
 │   └── grafana/
+│       ├── image/Dockerfile
 │       ├── dashboards/
 │       │   ├── expense-tracker.json
 │       │   └── expense-tracker-logs.json
@@ -125,23 +132,28 @@ The browser loads Flask pages backed by SQLite. Prometheus pulls metrics from Fl
 ├── compose.yaml
 ├── .dockerignore
 ├── .gitignore
+├── .python-version
+├── pytest.ini
+├── requirements-bootstrap.txt
 ├── requirements-runtime.txt
 ├── requirements.txt
 └── README.md
 ```
 
-`app.py` defines routes, validation, and dashboard data. `database.py` manages SQLite queries, health checks, and schema migration. `currencies.py` loads the catalog and handles exact minor-unit conversion. The two observability modules define structured logging and Prometheus metrics. Templates and static assets render the UI. Tests exercise routes and instrumentation with temporary data. The Docker and workflow files define the build and validation steps, and `monitoring/` holds service configuration and dashboard provisioning. The ignored `instance/` directory is used for local runtime data and the Grafana bootstrap secret.
+`app.py` defines routes, validation, and dashboard data. `database.py` manages SQLite queries, health checks, and schema migration. `currencies.py` loads the catalog and handles exact minor-unit conversion. `application_security.py` handles signing keys and request protection. The two observability modules define structured logging and Prometheus metrics. Templates and static assets render the UI. Tests exercise routes and instrumentation with temporary data. The Docker and workflow files define the build and validation steps, and `monitoring/` holds service configuration and dashboard provisioning. The ignored `instance/` directory is used for local runtime data and the Grafana bootstrap secret.
 
 ## Prerequisites
 
 - Git and a browser.
-- Docker Desktop using Linux containers, or Docker Engine with the Compose plugin, for the full stack. The initial build needs access to the configured container registries and Python package index.
+- Docker Desktop using Linux containers, or Docker Engine with the Compose plugin, for the full stack. The initial build needs access to the container registries, PyPI and the Debian and Alpine package repositories.
 - Free loopback ports `5001`, `9090`, and `3000`, and an available Docker subnet `172.30.249.0/29` for log ingress.
-- Python `3.14.3` for matching local development and Windows tests. Docker provides Python when running the stack or Linux test image.
+- Python `3.14.11` for matching local development and Windows tests. Docker provides Python when running the stack or Linux test image.
 
 ## Installation and quick start
 
 ### Clone and prepare the Grafana secret
+
+The clone command retrieves the published branch. For this revision, verify that `application_security.py`, `requirements-bootstrap.txt` and `monitoring/grafana/image/Dockerfile` are present before continuing. Keep the default Compose project name `expense-tracker` because Alloy filters by project label.
 
 ```sh
 git clone https://github.com/AhmedAlathwari/expense-tracker.git
@@ -158,12 +170,16 @@ if (-not (Test-Path -LiteralPath instance/grafana-admin-password.txt)) {
     $grafanaPassword = Read-Host 'New Grafana administrator password' -AsSecureString
     if ($grafanaPassword.Length -eq 0) { throw 'Enter a nonempty password.' }
     $secretPath = Join-Path (Get-Location) 'instance/grafana-admin-password.txt'
+    New-Item -ItemType File -Path $secretPath -ErrorAction Stop | Out-Null
+    $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    icacls $secretPath /inheritance:r /grant:r "*${owner}:(F)" "*S-1-5-18:(F)" "*S-1-5-32-544:(F)"
+    if ($LASTEXITCODE) { throw 'Review permissions before writing any secret.' }
     [IO.File]::WriteAllText($secretPath, [Net.NetworkCredential]::new('', $grafanaPassword).Password)
     Remove-Variable grafanaPassword, secretPath
 }
 ```
 
-**Linux or macOS with Bash**
+**Native Linux with Bash and POSIX ACL support**
 
 ```bash
 if [ ! -f instance/grafana-admin-password.txt ]; then
@@ -173,7 +189,8 @@ if [ ! -f instance/grafana-admin-password.txt ]; then
     printf '\n'
     if [ -n "$grafana_password" ]; then
         (umask 077; printf '%s' "$grafana_password" > instance/grafana-admin-password.txt)
-        chmod 644 instance/grafana-admin-password.txt
+        # Native Linux bind mount, grant read access to Grafana only.
+        setfacl -m u:472:r instance/grafana-admin-password.txt || exit 1
     else
         printf '%s\n' 'Enter a nonempty password before starting Grafana.' >&2
     fi
@@ -181,7 +198,17 @@ if [ ! -f instance/grafana-admin-password.txt ]; then
 fi
 ```
 
-On POSIX systems, the owner-only `instance/` directory protects the file on the host while the file mode lets the Grafana container user read the Compose secret mount. Grafana initializes the `admin` account from the file when it creates its database. The persistent Grafana volume holds the current password after initialization. For an existing volume, changing the bootstrap file alone leaves the current login password in effect.
+Stop if the file is missing, empty or unreadable. On native Linux install the ACL tools (`setfacl`) first and verify that container UID 472 maps to the intended host identity first. Adapt the ACL to the mapped UID on remapped engines. On Docker Desktop check file sharing and verify that Grafana can read the mount without making the host file public. Grafana initializes the `admin` account from the file when it creates its database. The persistent Grafana volume holds the current password after initialization. For an existing volume, changing the bootstrap file alone leaves the current login password in effect.
+
+### Existing volume upgrade
+
+Before recreating an older root-run Alloy container, check the owner of `/var/lib/alloy/loki.write.local/wal` and its children. A root-owned WAL can block UID 473. Schedule downtime, confirm the project and volume, stop the app and Alloy after logs have drained, and take a verified volume backup. Only for this legacy case, the owner can then run the following from the project root. The one-off container mounts the existing Alloy volume and changes ownership of its contents. Skip this step for a fresh stack.
+
+```sh
+docker compose run --rm --no-deps --user 0:0 --cap-add CHOWN --entrypoint find alloy /var/lib/alloy -xdev -depth -uid 0 -gid 0 -exec chown -h 473:473 {} +
+```
+
+After startup, verify Alloy readiness and a new app event in Grafana. Keep the old backup until verification succeeds.
 
 ### Start and check the stack
 
@@ -206,13 +233,19 @@ Sign in to Grafana as `admin` with the password you chose. Use `docker compose s
 
 ### Run Flask locally for development
 
+Start with a fresh virtual environment. Use a private `instance` directory before the first launch. On Windows, restrict its permissions to your account, SYSTEM and Administrators. On POSIX, use `mkdir -p instance && chmod 700 instance`. The app creates its signing key automatically. Docker keeps a separate key and database in the `sqlite-data` volume.
+
 These commands start only the standalone Flask application. It listens at [port 5000 on loopback](http://127.0.0.1:5000/) and uses the local `instance/expenses.db`. Install `requirements.txt` if you also want the test tools.
 
 **Windows PowerShell**
 
 ```powershell
+# For a fresh checkout with the approved interpreter available
+py -3.14 -c "import sys; sys.exit(sys.version_info[:3] != (3, 14, 11))"
+if ($LASTEXITCODE) { throw 'Choose the project-specific Python 3.14.11 interpreter.' }
 py -3.14 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-runtime.txt
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements-bootstrap.txt
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements-runtime.txt
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -B app.py
 ```
@@ -220,8 +253,10 @@ py -3.14 -m venv .venv
 **POSIX shell**
 
 ```sh
+python3.14 -c 'import sys; sys.exit(sys.version_info[:3] != (3, 14, 11))' || exit 1
 python3.14 -m venv .venv
-.venv/bin/python -m pip install -r requirements-runtime.txt
+.venv/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements-bootstrap.txt
+.venv/bin/python -m pip install --only-binary=:all: --require-hashes -r requirements-runtime.txt
 .venv/bin/python -m pip check
 .venv/bin/python -B app.py
 ```
@@ -263,11 +298,13 @@ There are eight explicit Flask route patterns, including six user-facing pattern
 | `GET` | `/metrics` | Export metrics in Prometheus format | `200` |
 | `GET` | `/static/<path:filename>` | Serve static assets through Flask | `200`, `404` missing asset |
 
-Unsupported methods return `405`. A pending legacy migration returns `503` for application routes. Successful writes redirect with `303 See Other`.
+POST requests without a valid session token return `403`. Oversized requests can return `413`. Unsupported methods return `405`. A pending legacy migration returns `503` for application routes. Successful writes redirect with `303 See Other`.
 
 ## Docker deployment
 
-The [Dockerfile](Dockerfile) uses `python:3.14.3-slim-trixie`. The **base** stage installs runtime dependencies and Gunicorn and copies the application. The **test** stage adds the test requirements and suite. The **runtime** stage runs Gunicorn as UID and GID `10001` on container port `5000` with one worker and four threads. It checks `/health` every 15 seconds. The [.dockerignore](.dockerignore) allowlist keeps the build context limited to the files needed by those stages.
+Compose builds the application and a Grafana 13.4.0 image from the official digest in monitoring/grafana/image/Dockerfile. The latter installs security revisions of BusyBox, OpenSSL and zlib from Alpine and returns to UID 472. The application base installs Debian security revisions of passwd and login.defs. Signed distribution repositories can retire pinned revisions. If a build fails, review the new package advisories and update the exact versions, then rebuild and rescan both images. The CI build job checks the Grafana build. The packaged artifact remains the application image.
+
+The [Dockerfile](Dockerfile) uses `python:3.14.11-slim-trixie`. The **base** stage installs runtime dependencies and Gunicorn and copies the application. The **test** stage adds the test requirements and suite. The **runtime** stage runs Gunicorn as UID and GID `10001` on container port `5000` with one worker and four threads. It checks `/health` every 15 seconds. The [.dockerignore](.dockerignore) allowlist keeps the build context limited to the files needed by those stages.
 
 | Compose service | Role | Data volume | Published port |
 | --- | --- | --- | --- |
@@ -277,16 +314,21 @@ The [Dockerfile](Dockerfile) uses `python:3.14.3-slim-trixie`. The **base** stag
 | `alloy` | Receive, filter, and forward logs | `expense-tracker_alloy-data` | None |
 | `loki` | Store and query logs | `expense-tracker_loki-data` | None |
 
-All five services use `restart: unless-stopped`. The default network connects the services. The `log-ingress` network isolates the Docker driver's Fluent Forward connection to Alloy. The app uses the `fluentd` logging driver asynchronously with a 1,024-record buffer and a readable local Docker log cache of three 10 MB files. Other services use the `json-file` driver with the same rotation limits. Named volumes preserve data across normal restarts and container recreation.
+All five services use `restart: unless-stopped`. The default network connects only the app, Prometheus and Grafana. Only Grafana, Alloy and Loki join the internal `log-storage` network. The `log-ingress` network isolates the Docker driver's Fluent Forward connection to Alloy. The app uses the `fluentd` logging driver asynchronously with a 1,024-record buffer and a readable local Docker log cache of three 10 MB files. Other services use the `json-file` driver with the same rotation limits. Named volumes preserve data across normal restarts and container recreation.
+
+### Backup and recovery
+
+Before an upgrade, stop writers and take a private, consistent backup of the database with its signing key. Include any SQLite sidecar files when copying stopped storage. Back up the Grafana secret separately and preserve all five named volumes for stack recovery. Protect backups like the originals. Restore into an isolated environment first and check SQLite integrity, application health, Grafana login, dashboards and fresh log delivery. Full recovery of the entire stack has not been tested.
 
 ## Automated testing
 
-The suite covers expense operations, currency operations and arithmetic, input validation, health checks, structured logging, and Prometheus metrics. Fixtures use a temporary SQLite database, and tests use Flask's in-process client. The suite leaves the application's SQLite records untouched.
+The suite covers request security, expense operations, currency operations and arithmetic, input validation, health checks, structured logging, and Prometheus metrics. Fixtures use a temporary SQLite database, and tests use Flask's in-process client. The suite leaves the application's SQLite records untouched.
 
 **Windows PowerShell**
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements-bootstrap.txt
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
@@ -297,7 +339,7 @@ docker build --target test -t expense-tracker:test .
 docker run --rm expense-tracker:test
 ```
 
-The documentation verification run passed **66 tests on Windows** and **66 tests in Linux Docker**, with zero failures and zero skips in both environments.
+Local verification passed **81 tests on Windows** and **81 tests in Linux Docker** using Python 3.14.11.
 
 ## CI/CD pipeline
 
@@ -305,11 +347,11 @@ The [GitHub Actions workflow](.github/workflows/ci.yml) runs on pushes to `main`
 
 | Job | What it verifies and produces |
 | --- | --- |
-| Build | Installs test and runtime dependencies, runs `pip check`, checks required files, compiles Python sources, validates Compose, checks Prometheus configuration and synthetic alert tests, validates Loki and Alloy, and parses both dashboard JSON files. |
+| Build | Installs test and runtime dependencies, runs `pip check`, checks required files, compiles Python sources, validates Compose, builds the custom Grafana image, checks Prometheus configuration and synthetic alert tests, validates Loki and Alloy, and parses both dashboard JSON files. |
 | Test | Runs Pytest and generates `reports/pytest.xml`. The `pytest-report` artifact is uploaded on test success or failure if the workflow is not cancelled. |
 | Package | Builds the runtime image, starts a smoke-test container on a temporary loopback port, checks Docker health and HTTP responses for `/`, `/health`, and `/metrics`, and verifies UID and GID `10001`. It exports a gzip-compressed Docker image as `expense-tracker-image-<commit>`. |
 
-Both artifacts are retained for seven days. The workflow provides continuous integration and image packaging. Production deployment and registry publication are outside the current workflow. [Successful run #4 for `1d2dd62`](https://github.com/AhmedAlathwari/expense-tracker/actions/runs/48791337532)
+Both artifacts are retained for seven days. The workflow provides continuous integration and image packaging. Production deployment and registry publication are outside the current workflow. The badge reflects the published branch. Remote CI for this security revision is pending until its commit is pushed and Build, Test and Package all pass for that SHA.
 
 ## Health checks and application metrics
 
@@ -374,7 +416,7 @@ docker compose exec -T prometheus /bin/promtool test rules /etc/prometheus/alert
 
 ## Centralized logging with Alloy and Loki
 
-The application writes one JSON object per log event to stdout. `INFO` covers successful operations, `WARNING` covers rejected requests, and `ERROR` covers server failures. Successful health, metrics, and static requests are omitted from request logs. Entries can contain `timestamp`, `level`, `service`, `event`, `message`, `method`, `path`, `status_code`, and `duration_ms`. Operation-specific entries can also have an expense ID or currency, and exception logs can have an exception type and application source location.
+The application writes one JSON object per log event to stdout. `INFO` covers successful operations, `WARNING` covers rejected requests, and `ERROR` covers server failures. Successful health, metrics, and static requests are omitted from request logs. Entries can contain `timestamp`, `level`, `service`, `event`, `message`, `method`, `path`, `status_code`, and `duration_ms`. Exception logs can have an exception type and application source location.
 
 The Docker engine sends Fluent Forward to Alloy at `172.30.249.2:24224` on the internal bridge. Alloy checks both Compose labels for project `expense-tracker` and service `app`, accepts stdout, drops malformed JSON and unsupported levels, preserves the original JSON body, and uses the application timestamp when parseable. It pushes to `http://loki:3100/loki/api/v1/push`. Loki indexes bounded labels such as `service="expense-tracker"`, `environment="local"`, `level`, and the constant `exporter="OTLP"`. Request-specific fields remain in the body. Grafana provisions its Loki source `expense-loki` and the [Application Logs dashboard](monitoring/grafana/dashboards/expense-tracker-logs.json) automatically.
 
@@ -396,10 +438,18 @@ The demo requests above produce real primary-stream `INFO` and `WARNING` entries
 
 ## Security and privacy
 
+Use fictional data on a trusted local computer. CSRF protects browser writes. Any reachable client can still obtain its own session and read or modify data. Keep all three published ports on loopback. Docker administrators and peers on the logging network can access Loki.
+
+- Open the form before each write. The five POST operations require one session-bound CSRF token. Missing or invalid tokens, cross-site requests and mismatched Origin headers return 403. Unknown hosts return 400. Use localhost or loopback. The internal app hostname is for health and metrics. Bodies are limited to 16 KiB and multipart forms to 16 parts.
+- The app creates a random 32-byte `instance/app-signing-key` once in its data directory. Preserve it across restarts. Alternatively set `EXPENSE_SIGNING_KEY_FILE` to a private file of exactly 32 random bytes. On Windows use a private directory before first launch and apply the same owner, SYSTEM and Administrators ACL as above to the key. Never print or commit either file.
+- Sessions use HttpOnly, SameSite=Lax and an eight-hour signature lifetime. Financial responses use no-store. CSP restricts assets and forms to the same origin and disallows framing. For HTTPS configure trusted origins and TLS termination, set `EXPENSE_SECURE_COOKIES=1` in the app environment, verify both cookies and only then consider HSTS. Shared access also requires authorization and authentication.
+- All services use non-root users, read-only roots, dropped capabilities, no-new-privileges and memory, CPU and process limits. Persistent volumes still need free-space monitoring.
+- Review advisories monthly and on security releases. Verify vendor release digests, match each permitted wheel hash to the versioned PyPI metadata, update the three requirements files together and run both suites plus `python -m pytest tests/test_request_security.py`. Recheck image CVEs, configuration and dashboards before rollout. The final image removes pip and ensurepip from the runtime filesystem.
+
 - The server validates submitted fields and uses parameters for user-supplied SQLite query values. Database health and unexpected error responses avoid exposing raw exception text.
 - Gunicorn runs in the application container as a non-root user. The Compose stack publishes only loopback ports, uses no privileged container or Docker API socket mount, and restricts the app image build context.
 - Grafana requires login and disables anonymous access and public registration. Its bootstrap password is loaded through a file-backed Compose secret. The local secret file and runtime data are ignored by Git.
-- Request logs use normalized routes and exclude expense titles, expense categories, amounts, submitted form contents, raw query strings, cookies, authorization headers, and raw exception messages. Optional IDs and currency codes remain in the JSON body. Metric and log labels have bounded values.
+- Request logs use normalized routes and exclude expense titles, expense categories, amounts, submitted form contents, raw query strings, cookies, authorization headers, and raw exception messages. New events omit expense IDs and currency values. Older records retain their original fields. Metric and log labels have bounded values.
 
 The stack is intended for local academic demonstration. Expense Tracker has no application-level user authentication. Loki is single-tenant with authentication disabled on the internal Docker network. Containers with access to that network can query Loki directly.
 
@@ -426,7 +476,8 @@ The stack is intended for local academic demonstration. Expense Tracker has no a
 - CI builds and packages an image. Production deployment, publishing to a container registry, and external alert notification integrations are outside the workflow.
 - Loki uses single-node filesystem storage and internal single-tenant access without authentication. Seven-day retention is configured, with elapsed-time deletion still unverified.
 - The socket-free log path uses Alloy's experimental Fluent Forward receiver and write-ahead log. Bounded buffers and retries can lose or duplicate records during long outages. Delivery is not guaranteed exactly once.
-- A comprehensive security review is pending.
+- The owner accepted residual risks for this local demo only. Scans identified remaining container and SQLite findings. The dashboard loads every expense into memory and storage can grow.
+- Session expiry and concurrent requests have limited test coverage. Branch protection is deferred and access to older CI artifacts was restricted.
 
 ## AI assistance disclosure
 

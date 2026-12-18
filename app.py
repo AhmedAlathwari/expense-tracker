@@ -19,8 +19,10 @@ from application_logging import (
 )
 
 from application_metrics import register_metrics
+from application_security import configure_request_security
 from currencies import CURRENCIES, MAX_MINOR_UNITS, format_minor_amount, parse_minor_amount
 from database import (
+    DATABASE_PATH,
     CurrencyDisabled,
     CurrencyInUse,
     LegacyCurrencyRequired,
@@ -55,6 +57,7 @@ app = LoggedFlask(__name__)
 app.before_request(start_request_timer)
 app.after_request(log_response)
 register_metrics(app)
+configure_request_security(app, DATABASE_PATH.parent)
 app.url_map.converters["expense_id"] = ExpenseIDConverter
 try:
     init_db()
@@ -206,7 +209,7 @@ def add_currency():
         mark_request("invalid_currency", "Currency enable request was rejected.")
         return render_expenses(picker_error="Select a supported ISO currency."), 400
     enable_currency(code)
-    mark_request("currency_enabled", "Requested currency is enabled.", currency=code)
+    mark_request("currency_enabled", "Requested currency is enabled.")
     return redirect_home()
 
 
@@ -218,15 +221,18 @@ def remove_currency(code):
     try:
         removed = disable_currency(code)
     except CurrencyInUse:
-        mark_request("currency_in_use", "Currency removal was blocked by existing expenses.", currency=code)
+        mark_request("currency_in_use", "Currency removal was blocked by existing expenses.")
         return render_expenses(picker_error="This currency has expenses and cannot be removed."), 409
     if not removed:
-        mark_request("currency_not_enabled", "Currency was not enabled.", currency=code)
+        mark_request("currency_not_enabled", "Currency was not enabled.")
         abort(404)
-    mark_request("currency_removed", "Currency removed.", currency=code)
+    mark_request("currency_removed", "Currency removed.")
     response = redirect_home(removed_currency=code)
     if request.cookies.get(LAST_CURRENCY_COOKIE) == code:
-        response.delete_cookie(LAST_CURRENCY_COOKIE, httponly=True, samesite="Lax")
+        response.delete_cookie(
+            LAST_CURRENCY_COOKIE, httponly=True, samesite="Lax",
+            secure=request.is_secure or app.config["SESSION_COOKIE_SECURE"],
+        )
     return response
 
 
@@ -275,15 +281,14 @@ def validate_expense(values):
 
 
 def expense_validation_error(error, values, editing=None):
-    fields = {"expense_id": editing["id"]} if editing is not None else {}
     if isinstance(error, CurrencyDisabled):
-        mark_request("currency_disabled", "Expense used a disabled currency.", currency=values["currency_code"], **fields)
+        mark_request("currency_disabled", "Expense used a disabled currency.")
         error_message = "Select an enabled currency."
     elif isinstance(error, InvalidExpenseCurrency):
-        mark_request("invalid_currency", "Expense used an invalid currency selection.", **fields)
+        mark_request("invalid_currency", "Expense used an invalid currency selection.")
         error_message = str(error)
     else:
-        mark_request("invalid_expense_input", "Expense validation failed.", **fields)
+        mark_request("invalid_expense_input", "Expense validation failed.")
         error_message = str(error)
     return render_expenses(editing=editing, values=values, error=error_message), 400
 
@@ -297,10 +302,10 @@ def create_expense():
         return expense_validation_error(error, values)
 
     try:
-        expense_id = add_expense(**validated)
+        add_expense(**validated)
     except CurrencyDisabled as error:
         return expense_validation_error(error, values)
-    mark_request("expense_created", "Expense created.", expense_id=expense_id, currency=values["currency_code"])
+    mark_request("expense_created", "Expense created.")
     response = redirect_home()
     response.set_cookie(
         LAST_CURRENCY_COOKIE,
@@ -308,7 +313,7 @@ def create_expense():
         max_age=180 * 24 * 60 * 60,
         httponly=True,
         samesite="Lax",
-        secure=request.is_secure,
+        secure=request.is_secure or app.config["SESSION_COOKIE_SECURE"],
     )
     return response
 
@@ -337,7 +342,7 @@ def edit_expense(expense_id):
 
     if not updated:
         abort(404)
-    mark_request("expense_updated", "Expense updated.", expense_id=expense_id, currency=values["currency_code"])
+    mark_request("expense_updated", "Expense updated.")
     return redirect_home()
 
 
@@ -345,7 +350,7 @@ def edit_expense(expense_id):
 def remove_expense(expense_id):
     if not delete_expense(expense_id):
         abort(404)
-    mark_request("expense_deleted", "Expense deleted.", expense_id=expense_id)
+    mark_request("expense_deleted", "Expense deleted.")
     return redirect_home()
 
 

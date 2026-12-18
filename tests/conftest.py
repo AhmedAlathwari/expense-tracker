@@ -1,6 +1,9 @@
 from io import StringIO
+import secrets
 
 import pytest
+from flask.testing import FlaskClient
+from werkzeug.datastructures import MultiDict
 
 import database
 
@@ -35,12 +38,25 @@ def app(database_path, log_stream, monkeypatch):
     from app import app
 
     monkeypatch.setitem(app.config, "TESTING", True)
+    monkeypatch.setitem(app.config, "SECRET_KEY", secrets.token_bytes(32))
     return app
 
 
 @pytest.fixture
-def client(app):
+def client(app, monkeypatch):
+    monkeypatch.setattr(app, "test_client_class", FormClient)
     return app.test_client()
+
+
+class FormClient(FlaskClient):
+    def post(self, *args, data=None, **kwargs):
+        if data is not None and not isinstance(data, (dict, MultiDict)):
+            return super().post(*args, data=data, **kwargs)
+        with self.session_transaction() as session:
+            token = session.setdefault("csrf_token", secrets.token_urlsafe(32))
+        data = MultiDict(data)
+        data.add("csrf_token", token)
+        return super().post(*args, data=data, **kwargs)
 
 
 @pytest.fixture

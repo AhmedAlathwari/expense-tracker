@@ -2,11 +2,13 @@
 **
 !Dockerfile
 !.dockerignore
+!requirements-bootstrap.txt
 !requirements-runtime.txt
 !requirements.txt
 !app.py
 !application_logging.py
 !application_metrics.py
+!application_security.py
 !currencies.py
 !database.py
 !currencies.tsv

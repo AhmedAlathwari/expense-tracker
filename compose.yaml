@@ -2,6 +2,14 @@ name: expense-tracker
 
 services:
   app:
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: "1.0"
+    pids_limit: 64
     build:
       context: .
       target: runtime
@@ -24,7 +32,15 @@ services:
         cache-max-file: "3"
 
   prometheus:
-    image: prom/prometheus:v3.13.7
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: "1.0"
+    pids_limit: 128
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     ports:
       - "127.0.0.1:9090:9090"
     volumes:
@@ -44,7 +60,17 @@ services:
         max-file: "3"
 
   grafana:
-    image: grafana/grafana:13.4.0
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+      - /var/log/grafana:uid=472,gid=0,mode=0750,size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1024m
+    cpus: "1.5"
+    pids_limit: 512
+    build: ./monitoring/grafana/image
+    image: expense-tracker-grafana:13.4.0-sec02b
     ports:
       - "127.0.0.1:3000:3000"
     environment:
@@ -62,6 +88,9 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
+    networks:
+      - default
+      - log-storage
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
@@ -76,11 +105,21 @@ services:
         max-file: "3"
 
   loki:
-    image: grafana/loki:3.7.11
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: "1.0"
+    pids_limit: 128
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     command: ["-config.file=/etc/loki/loki.yml"]
     volumes:
       - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
+    networks:
+      - log-storage
     restart: unless-stopped
     logging:
       driver: json-file
@@ -89,7 +128,16 @@ services:
         max-file: "3"
 
   alloy:
-    image: grafana/alloy:v1.22.1
+    user: '473:473'
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: "1.0"
+    pids_limit: 128
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
     command:
       - run
       - --server.http.listen-addr=0.0.0.0:12345
@@ -101,7 +149,7 @@ services:
       - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - alloy-data:/var/lib/alloy
     networks:
-      default:
+      log-storage:
       log-ingress:
         ipv4_address: 172.30.249.2
     restart: unless-stopped
@@ -126,6 +174,8 @@ services:
         max-file: "3"
 
 networks:
+  log-storage:
+    internal: true
   log-ingress:
     internal: true
     ipam:

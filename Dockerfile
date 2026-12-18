@@ -1,4 +1,4 @@
-FROM python:3.14.3-slim-trixie AS base
+FROM python:3.14.11-slim-trixie@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0 AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -6,25 +6,35 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
-COPY requirements-runtime.txt ./
-RUN python -m pip install --no-cache-dir -r requirements-runtime.txt gunicorn==27.0.1 \
+# Debian security revision for the shadow binary packages in the pinned base.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+        passwd=1:4.17.4-2+deb13u1 login.defs=1:4.17.4-2+deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-bootstrap.txt requirements-runtime.txt ./
+RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements-bootstrap.txt \
+    && python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements-runtime.txt \
     && groupadd --gid 10001 expense-tracker \
     && useradd --uid 10001 --gid 10001 --no-create-home expense-tracker \
     && install -d -o 10001 -g 10001 -m 0750 /app/instance
 
-COPY app.py application_logging.py application_metrics.py currencies.py database.py currencies.tsv ./
+COPY app.py application_logging.py application_metrics.py application_security.py currencies.py database.py currencies.tsv ./
 COPY templates/ templates/
 COPY static/ static/
 
 FROM base AS test
 
 COPY requirements.txt ./
-RUN python -m pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.txt
 COPY tests/ tests/
 USER 10001:10001
 CMD ["python", "-m", "pytest", "-v", "-p", "no:cacheprovider"]
 
 FROM base AS runtime
+
+RUN python -m pip uninstall --yes pip \
+    && rm -rf /usr/local/lib/python3.14/ensurepip
 
 USER 10001:10001
 EXPOSE 5000

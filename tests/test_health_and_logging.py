@@ -97,8 +97,9 @@ def test_expense_logging_records_outcomes_without_sensitive_values(usd_client, e
     assert_request_event(warning, "WARNING", "invalid_expense_input", "POST", "/expenses", 400)
     assert_request_event(edit_event, "INFO", "expense_updated", "POST", "/expenses/<expense_id:expense_id>/edit", 303)
     assert_request_event(delete_event, "INFO", "expense_deleted", "POST", "/expenses/<expense_id:expense_id>/delete", 303)
-    assert success["expense_id"] == edit_event["expense_id"] == delete_event["expense_id"] == expense_id
-    assert success["currency"] == edit_event["currency"] == "USD"
+    for event in (success, warning, edit_event, delete_event):
+        assert "expense_id" not in event
+        assert "currency" not in event
     recorded = log_stream.getvalue()
     for private in ("PRIVATE_TITLE_TEST", "PRIVATE_CATEGORY_TEST", "4721.09", "PRIVATE_COOKIE_TEST",
                     "PRIVATE_AUTH_TEST", "PRIVATE_QUERY_TEST", "NaN"):

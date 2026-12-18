@@ -65,6 +65,7 @@
                     <form class="expense-form" method="post"
                           action="{{ url_for('edit_expense', expense_id=editing.id, currency=selected_currency) if editing else url_for('create_expense', currency=selected_currency) }}"
                           {% if error %}aria-describedby="form-error"{% endif %}>
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <div class="form-grid">
                             <div class="field">
                                 <label for="title">Title</label>
@@ -151,11 +152,13 @@
                         </div>
                         {% if code not in totals %}
                             <form method="post" action="{{ url_for('add_currency', currency=selected_currency) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="currency_code" value="{{ code }}">
                                 <button class="button button--secondary" type="submit" aria-label="Enable {{ code }}">Enable</button>
                             </form>
                         {% elif not counts[code] %}
                             <form method="post" action="{{ url_for('remove_currency', code=code, currency=selected_currency) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button class="button button--delete" type="submit" aria-label="Remove {{ code }}">Remove</button>
                             </form>
                         {% endif %}

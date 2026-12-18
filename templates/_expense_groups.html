@@ -52,6 +52,7 @@
                                            href="{{ url_for('edit_expense', expense_id=expense.id, currency=selected_currency, _anchor='expense-form') }}"
                                            aria-label="Edit {{ expense.title }}">Edit</a>
                                         <form method="post" action="{{ url_for('remove_expense', expense_id=expense.id, currency=selected_currency) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <button class="button button--delete" type="submit" aria-label="Delete {{ expense.title }}">Delete</button>
                                         </form>
                                     </div>

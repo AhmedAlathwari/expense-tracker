@@ -107,7 +107,7 @@ def log_response(response):
             event, message, details = event_fields
         elif status == 404 and request.endpoint in {"edit_expense", "remove_expense"}:
             event, message, details = (
-                "expense_not_found", "Expense was not found.", {"expense_id": request.view_args["expense_id"]}
+                "expense_not_found", "Expense was not found.", {}
             )
         elif status == 404 and matched_expense:
             event, message, details = "invalid_expense_id", "Expense ID was invalid.", {}
